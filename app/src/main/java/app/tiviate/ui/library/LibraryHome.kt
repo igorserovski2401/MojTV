@@ -581,7 +581,7 @@ private fun TitleRow(
 
 /** Continue watching: wide cards with the picture, the title and how much is left, or a series' next episode. Hold OK: [onHold]. */
 @Composable
-private fun ResumeRow(pid: Long, resume: List<Resume>, cardWidth: Dp, onHold: (Resume) -> Unit) {
+internal fun ResumeRow(pid: Long, resume: List<Resume>, cardWidth: Dp, onHold: (Resume) -> Unit) {
     val graph = LocalGraph.current
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()

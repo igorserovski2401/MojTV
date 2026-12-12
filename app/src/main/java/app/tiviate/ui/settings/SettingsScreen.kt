@@ -84,6 +84,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.aspectRatio
 import app.tiviate.ui.player.backgroundWithHole
@@ -186,11 +187,13 @@ private fun TwoPaneSettings(video: (@Composable (Modifier) -> Unit)? = null) {
     LaunchedEffect(Unit) { focusSoon(first) }
 
     Row(Modifier.fillMaxSize().padding(horizontal = Tokens.SafeMargin, vertical = 20.dp).testTag("settings_screen"), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        Column(Modifier.width(210.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(t("Settings"), style = TextStyle(color = Tokens.Text, fontSize = Tokens.TitleSize, fontWeight = FontWeight.Bold), modifier = Modifier.padding(start = 12.dp, bottom = 14.dp))
+        Column(Modifier.width(250.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(t("Settings"), style = TextStyle(color = Tokens.Text, fontSize = 30.sp, fontWeight = FontWeight.SemiBold), modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 18.dp))
             SectionList(section, first, Modifier.weight(1f), spacing = 4.dp) { section = it; SettingsMemory.section = it }
             video?.invoke(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
         }
+        // TV-05: a hairline between the sections and their settings.
+        Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 24.dp).background(Color.White.copy(alpha = 0.12f)))
         Box(Modifier.weight(1f).fillMaxHeight()) { SectionContent(section) }
     }
 }
@@ -236,13 +239,14 @@ private fun SectionList(selectedSection: Section?, first: FocusRequester, modifi
                     onClick = { onPick(s) },
                     // Focus lands on the section in use, so re-entering Settings keeps the viewer's place.
                     modifier = (if (s == selectedSection || (selectedSection == null && i == 0)) Modifier.focusRequester(first) else Modifier).fillMaxWidth().testTag(s.tag),
-                    container = if (selected) Tokens.Selected else Color.Transparent,
-                    shape = Tokens.SmallShape,
+                    // TV-05: the open section is a faint band; the focus is the lens. They never look alike.
+                    container = if (selected) Color.White.copy(alpha = 0.07f) else Color.Transparent,
+                    shape = Tokens.PillShape,
                     scale = 1.02f,
                 ) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(s.icon, contentDescription = null, tint = if (selected) Tokens.Cyan else Tokens.TextSecondary, modifier = Modifier.size(20.dp))
-                        Text(s.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = if (selected) Tokens.Cyan else Tokens.Text, fontSize = Tokens.BodySize, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium))
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Icon(s.icon, contentDescription = null, tint = if (selected) Tokens.Text else Tokens.TextSecondary, modifier = Modifier.size(22.dp))
+                        Text(s.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = 17.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal))
                     }
                 }
             }
@@ -500,10 +504,11 @@ internal fun Caption(text: String) = Text(text, style = TextStyle(color = Tokens
 /** A setting showing its current value; OK moves to the next choice. */
 @Composable
 internal fun ValueRow(label: String, value: String, tag: String, onClick: () -> Unit) {
-    FocusSurface(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag(tag), shape = Tokens.SmallShape, scale = 1.01f) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, modifier = Modifier.weight(1f), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize))
-            Text(value, style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
+    FocusSurface(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag(tag), shape = Tokens.SmallShape, scale = 1.01f, container = Color.White.copy(alpha = 0.035f)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, modifier = Modifier.weight(1f), style = TextStyle(color = Tokens.Text, fontSize = 17.sp))
+            Text(value, style = TextStyle(color = Tokens.Text, fontSize = 17.sp))
+            Text("  ›", style = TextStyle(color = Tokens.TextSecondary, fontSize = 20.sp))
         }
     }
 }
@@ -762,7 +767,7 @@ private fun ParentalSection() {
 }
 
 @Composable
-internal fun Heading(text: String) = Text(text, style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold))
+internal fun Heading(text: String) = Text(text, style = TextStyle(color = Tokens.Text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold))
 
 @Composable
 private fun PlaylistsSection() {

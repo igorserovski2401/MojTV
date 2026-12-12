@@ -58,6 +58,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import app.tiviate.ui.theme.Tokens
 import app.tiviate.ui.t
@@ -265,9 +266,9 @@ fun InfoChip(icon: ImageVector, text: String, tint: Color = Tokens.TextSecondary
 
 @Composable
 fun ToggleRow(label: String, checked: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, tag: String? = null) {
-    FocusSurface(onClick = onToggle, modifier = modifier.fillMaxWidth().then(if (tag != null) Modifier.testTag(tag) else Modifier), shape = Tokens.SmallShape, scale = 1.01f) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, modifier = Modifier.weight(1f), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize))
+    FocusSurface(onClick = onToggle, modifier = modifier.fillMaxWidth().then(if (tag != null) Modifier.testTag(tag) else Modifier), shape = Tokens.SmallShape, scale = 1.01f, container = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.035f)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, modifier = Modifier.weight(1f), style = TextStyle(color = Tokens.Text, fontSize = 17.sp))
             Switch(checked, Modifier.semantics { stateDescription = if (checked) t("On") else t("Off") })
         }
     }
@@ -280,13 +281,13 @@ fun Switch(checked: Boolean, modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(width = 44.dp, height = 24.dp)
-            .background(if (checked) Tokens.Cyan else Tokens.Outline, Tokens.PillShape),
+            .background(if (checked) Tokens.Cyan else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.22f), Tokens.PillShape),
     ) {
         Box(
             Modifier
                 .offset(x = knobX, y = 2.dp)
                 .size(20.dp)
-                .background(if (checked) Tokens.Background else Tokens.TextSecondary, androidx.compose.foundation.shape.CircleShape),
+                .background(androidx.compose.ui.graphics.Color.White, androidx.compose.foundation.shape.CircleShape),
         )
     }
 }

@@ -468,6 +468,8 @@ fun PlayerScreen() {
             AndroidKeyEvent.KEYCODE_DPAD_LEFT -> {
                 when {
                     settings.leftRightZap -> if (down && native.repeatCount % 3 == 0) vm.zap(forward = false)
+                    // TV-05: on a radio station (no tracks to skip) Left/Right change the station.
+                    audioOnly && catchup == null -> if (down && native.repeatCount % 3 == 0) vm.zap(forward = false)
                     !down -> Unit
                     // In the archive Left/Right skip back and ahead (GitHub #53); the channel list and guide are in the options.
                     (catchup != null || (settings.liveSeekKeys && settings.liveRewind)) && engine.seekInfo() != null -> scrubKey(native, forward = false)
@@ -483,6 +485,7 @@ fun PlayerScreen() {
                 val right = native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT
                 when {
                     right && settings.leftRightZap -> if (down && native.repeatCount % 3 == 0) vm.zap(forward = true)
+                    right && audioOnly && catchup == null -> if (down && native.repeatCount % 3 == 0) vm.zap(forward = true)
                     !down -> Unit
                     right && (catchup != null || (settings.liveSeekKeys && settings.liveRewind)) && engine.seekInfo() != null -> scrubKey(native, forward = true)
                     right && overlay == Overlay.Banner && vm.canPeek -> vm.peek(forward = true)
