@@ -243,6 +243,7 @@ private fun SectionList(selectedSection: Section?, first: FocusRequester, modifi
                     container = if (selected) Color.White.copy(alpha = 0.07f) else Color.Transparent,
                     shape = Tokens.PillShape,
                     scale = 1.02f,
+                    plainFocus = true, // no frame at rest: only the focused section shows the lens
                 ) {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Icon(s.icon, contentDescription = null, tint = if (selected) Tokens.Text else Tokens.TextSecondary, modifier = Modifier.size(22.dp))
@@ -504,7 +505,7 @@ internal fun Caption(text: String) = Text(text, style = TextStyle(color = Tokens
 /** A setting showing its current value; OK moves to the next choice. */
 @Composable
 internal fun ValueRow(label: String, value: String, tag: String, onClick: () -> Unit) {
-    FocusSurface(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag(tag), shape = Tokens.SmallShape, scale = 1.01f, container = Color.White.copy(alpha = 0.035f)) {
+    FocusSurface(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag(tag), shape = Tokens.SmallShape, scale = 1.01f, container = Color.White.copy(alpha = 0.035f), plainFocus = true) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(label, modifier = Modifier.weight(1f), style = TextStyle(color = Tokens.Text, fontSize = 17.sp))
             Text(value, style = TextStyle(color = Tokens.Text, fontSize = 17.sp))

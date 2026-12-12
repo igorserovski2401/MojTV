@@ -259,7 +259,7 @@ fun InfoChip(icon: ImageVector, text: String, tint: Color = Tokens.TextSecondary
 
 @Composable
 fun ToggleRow(label: String, checked: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, tag: String? = null) {
-    FocusSurface(onClick = onToggle, modifier = modifier.fillMaxWidth().then(if (tag != null) Modifier.testTag(tag) else Modifier), shape = Tokens.SmallShape, scale = 1.01f, container = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.035f)) {
+    FocusSurface(onClick = onToggle, modifier = modifier.fillMaxWidth().then(if (tag != null) Modifier.testTag(tag) else Modifier), shape = Tokens.SmallShape, scale = 1.01f, container = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.035f), plainFocus = true) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(label, modifier = Modifier.weight(1f), style = TextStyle(color = Tokens.Text, fontSize = 17.sp))
             Switch(checked, Modifier.semantics { stateDescription = if (checked) t("On") else t("Off") })
