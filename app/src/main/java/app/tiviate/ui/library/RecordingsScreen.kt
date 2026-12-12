@@ -65,7 +65,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The Media library's parts (TV-05): recordings, the ones to come, downloads, and what to continue watching. */
-private enum class LibraryTab(val tag: String, val english: String) {
+private enum class MediathekTab(val tag: String, val english: String) {
     RECORDINGS("mediathek_tab_recordings", "Recordings"),
     SCHEDULED("mediathek_tab_scheduled", "Scheduled"),
     DOWNLOADS("mediathek_tab_downloads", "Downloads"),
@@ -84,7 +84,7 @@ fun RecordingsScreen() {
     val nav = LocalNavigator.current
     val context = LocalContext.current
     val recordings by remember { graph.db.recordings().observeAll() }.collectAsStateWithLifecycle(emptyList())
-    var tab by rememberSaveable { mutableStateOf(LibraryTab.RECORDINGS) }
+    var tab by rememberSaveable { mutableStateOf(MediathekTab.RECORDINGS) }
     var deleting by remember { mutableStateOf<RecordingEntity?>(null) }
     val tabFocus = remember { FocusRequester() }
     val first = remember { FocusRequester() }
@@ -99,10 +99,10 @@ fun RecordingsScreen() {
     }
 
     val shown = when (tab) {
-        LibraryTab.RECORDINGS -> recordings.filter { it.url == null && it.status != RecordingStatus.SCHEDULED }
-        LibraryTab.SCHEDULED -> recordings.filter { it.status == RecordingStatus.SCHEDULED }
-        LibraryTab.DOWNLOADS -> recordings.filter { it.url != null && it.status != RecordingStatus.SCHEDULED }
-        LibraryTab.CONTINUE -> emptyList()
+        MediathekTab.RECORDINGS -> recordings.filter { it.url == null && it.status != RecordingStatus.SCHEDULED }
+        MediathekTab.SCHEDULED -> recordings.filter { it.status == RecordingStatus.SCHEDULED }
+        MediathekTab.DOWNLOADS -> recordings.filter { it.url != null && it.status != RecordingStatus.SCHEDULED }
+        MediathekTab.CONTINUE -> emptyList()
     }
     // Where the viewer stopped in each recording (the player keeps it under "recording:<id>").
     val progress by remember(shown.map { it.id }) {
@@ -118,12 +118,12 @@ fun RecordingsScreen() {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(t("Media library"), modifier = Modifier.padding(end = 18.dp), style = TextStyle(color = Tokens.Text, fontSize = 30.sp, fontWeight = FontWeight.SemiBold))
-            LibraryTab.entries.forEach { tb ->
+            MediathekTab.entries.forEach { tb ->
                 TabPill(t(tb.english), active = tb == tab, modifier = (if (tb == tab) Modifier.focusRequester(tabFocus) else Modifier).testTag(tb.tag)) { tab = tb }
             }
         }
 
-        if (tab == LibraryTab.CONTINUE) {
+        if (tab == MediathekTab.CONTINUE) {
             val pid = libraryPid
             if (pid == null) {
                 EmptyNote(t("Nothing to continue yet. Films and series you start in Discover show up here."))
@@ -138,8 +138,8 @@ fun RecordingsScreen() {
         if (shown.isEmpty()) {
             EmptyNote(
                 when (tab) {
-                    LibraryTab.SCHEDULED -> t("Nothing scheduled. In the TV guide, long-press OK on a programme and pick Record.")
-                    LibraryTab.DOWNLOADS -> t("No downloads yet.")
+                    MediathekTab.SCHEDULED -> t("Nothing scheduled. In the TV guide, long-press OK on a programme and pick Record.")
+                    MediathekTab.DOWNLOADS -> t("No downloads yet.")
                     else -> t("Nothing recorded yet. In the TV guide, long-press OK on a programme and pick Record; while watching, open the options and pick Record.")
                 },
             )

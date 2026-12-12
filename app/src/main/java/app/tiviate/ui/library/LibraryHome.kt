@@ -62,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import app.tiviate.core.xtream.XtreamDetails
@@ -153,7 +154,7 @@ fun LibraryScreen() {
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).padding(horizontal = Tokens.SafeMargin).padding(top = Tokens.SafeMargin), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (!phone) Text(t("Movies & Series"), modifier = Modifier.padding(end = 12.dp), style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold))
+                    if (!phone) Text(t("Discover"), modifier = Modifier.padding(end = 16.dp).testTag("discover_heading"), style = TextStyle(color = Tokens.Text, fontSize = 30.sp, fontWeight = FontWeight.SemiBold))
                     // Left on the first tab led nowhere (a viewer's email): it opens the groups and the menu too.
                     val leftOpens = if (tv) Modifier.onPreviewKeyEvent { e ->
                         (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft).also { if (it) openDrawer(fromTabs = true) }

@@ -2,6 +2,8 @@ package app.tiviate
 
 import android.view.KeyEvent
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -68,6 +70,10 @@ class Tv05Screenshots {
         scenario = ActivityScenario.launch(MainActivity::class.java)
         rule.waitUntil(10_000) { rule.onAllNodesWithTagExists("welcome_screen") }
         shot("01-start")
+        // 2 Add a provider: the first type (Xtream) with its phone set-up beside the form.
+        Remote.ok()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("add_playlist_screen") }
+        shot("02-anbieter")
         scenario?.close()
 
         // The test provider (Xtream with guide and library), fullscreen on start.
@@ -138,5 +144,66 @@ class Tv05Screenshots {
         rule.waitUntil(8_000) { rule.onAllNodesWithTagExists("guide_screen") }
         Thread.sleep(2_000)
         shot("07-tv-guide")
+        Remote.back()
+        rule.waitUntil(5_000) { !rule.onAllNodesWithTagExists("guide_screen") }
+        Thread.sleep(800)
+
+        // A finished recording (no file: the card shows its quiet tile), for the Media library and the delete check.
+        runBlocking {
+            val pid = graph.settings.latest.activePlaylistId ?: 0L
+            val now = System.currentTimeMillis()
+            graph.db.recordings().insert(app.tiviate.data.db.RecordingEntity(playlistId = pid, stableKey = "test", channelName = "Test One", title = "Test recording", startMs = now - 3_600_000, stopMs = now - 1_800_000, status = app.tiviate.data.db.RecordingStatus.DONE))
+        }
+
+        fun openFromMenu(tag: String, screenTag: String) {
+            Remote.down()
+            rule.waitUntil(3_000) { rule.onAllNodesWithTagExists(tag) }
+            rule.onNodeWithTag(tag).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+            rule.waitForIdle()
+            Remote.ok()
+            rule.waitUntil(10_000) { rule.onAllNodesWithTagExists(screenTag) }
+        }
+        fun backToPicture() {
+            repeat(4) { if (!rule.onAllNodesWithTagExists("player_screen") || rule.onAllNodesWithTagExists("tv_dock") || rule.onAllNodesWithTagExists("channel_panel")) { Remote.back(); rule.waitForIdle(); Thread.sleep(300) } }
+        }
+
+        // 10 Discover (films and series of the test library).
+        backToPicture()
+        runCatching {
+            openFromMenu("dock_discover", "library_screen")
+            Thread.sleep(5_000)
+            shot("10-entdecken")
+        }.onFailure { log.append("discover: ").append(it.message).append('\n') }
+
+        // 11 Media library; long OK on the recording asks before deleting, and Cancel (focused first) keeps it.
+        backToPicture()
+        openFromMenu("dock_library", "recordings_screen")
+        rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("recording_0") }
+        shot("11-mediathek")
+        rule.onNodeWithTag("recording_0").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        Remote.longOk()
+        rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("recording_delete_dialog") }
+        shot("11b-loeschen-fragen")
+        Remote.ok() // Cancel has the focus
+        rule.waitUntil(3_000) { !rule.onAllNodesWithTagExists("recording_delete_dialog") }
+        assertTrue("cancel keeps the recording", runBlocking { graph.db.recordings().observeAll().first().isNotEmpty() })
+
+        // 12 Settings, Playback.
+        backToPicture()
+        openFromMenu("dock_settings", "settings_screen")
+        rule.onNodeWithTag("section_player").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        Thread.sleep(800)
+        shot("12-einstellungen")
+
+        // 9 Radio: the radio group's list (a station plays when the test list has one).
+        backToPicture()
+        runCatching {
+            openFromMenu("dock_radio", "channel_panel")
+            shot("09-radio-liste")
+            Remote.ok()
+            rule.waitUntil(15_000) { rule.onAllNodesWithTagExists("radio_now_playing") }
+            Thread.sleep(2_000)
+            shot("09b-radio")
+        }.onFailure { log.append("radio: ").append(it.message).append('\n') }
     }
 }

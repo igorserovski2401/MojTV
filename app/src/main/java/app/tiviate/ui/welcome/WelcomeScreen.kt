@@ -20,6 +20,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Layers
+import app.tiviate.ui.theme.glass
+import androidx.compose.foundation.background
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
@@ -41,33 +48,50 @@ import app.tiviate.ui.t
 fun WelcomeScreen() {
     val nav = LocalNavigator.current
     val first = remember { FocusRequester() }
+    // TV-05: the brand at the top left, the provider types as one calm list (the focus is the lens), and a note on
+    // the phone set-up that the next step offers (its code comes from the TV; no login is ever put in a QR code).
+    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 720
     Column(
-        Modifier.fillMaxSize().padding(Tokens.SafeMargin).testTag("welcome_screen"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        Modifier.fillMaxSize()
+            .background(androidx.compose.ui.graphics.Brush.radialGradient(
+                listOf(androidx.compose.ui.graphics.Color(0xFF1B2233), Tokens.Background),
+                center = androidx.compose.ui.geometry.Offset(1400f, 200f), radius = 1600f,
+            ))
+            .padding(horizontal = if (narrow) 16.dp else Tokens.SafeMargin + 16.dp, vertical = 24.dp)
+            .testTag("welcome_screen"),
+        horizontalAlignment = Alignment.Start,
+        verticalArrangement = Arrangement.Top,
     ) {
-        Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = null, modifier = Modifier.size(74.dp)) // the logo layer of the adaptive icon (the icon itself is XML)
-        Spacer(Modifier.height(16.dp))
-        Text(t("Welcome to MojTv"), style = TextStyle(color = Tokens.Text, fontSize = Tokens.TitleSize, fontWeight = FontWeight.SemiBold))
-        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = null, modifier = Modifier.size(44.dp)) // the logo layer of the adaptive icon (the icon itself is XML)
+            Text(app.tiviate.ui.t("MojTv"), style = TextStyle(color = Tokens.Text, fontSize = 22.sp, fontWeight = FontWeight.Medium))
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(t("Add provider"), style = TextStyle(color = Tokens.Text, fontSize = 40.sp, fontWeight = FontWeight.Medium))
+        Spacer(Modifier.height(6.dp))
         Text(
             t("Add the playlist from your TV provider to start watching. MojTv is a player only and includes no channels."),
-            style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize, textAlign = TextAlign.Center),
-            modifier = Modifier.widthIn(max = 560.dp),
+            style = TextStyle(color = Tokens.TextSecondary, fontSize = 16.sp),
+            modifier = Modifier.widthIn(max = 620.dp),
         )
-        Spacer(Modifier.height(32.dp))
-        // TV and tablets: the four cards side by side. Phones: one card per row, full width.
-        val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 720
-        val cards: @Composable (Modifier) -> Unit = { m ->
-            SourceCard(t("M3U link"), t("Paste a playlist web address"), m.focusRequester(first)) { nav.push(Screen.AddPlaylist(PlaylistType.M3U_URL)) }
-            SourceCard(t("Xtream Codes"), t("Server, username and password"), m) { nav.push(Screen.AddPlaylist(PlaylistType.XTREAM)) }
-            SourceCard(t("Stalker portal"), t("Portal address and MAC"), m.testTag("welcome_stalker")) { nav.push(Screen.AddPlaylist(PlaylistType.STALKER)) }
-            SourceCard(t("Local file"), t("An .m3u file on this device"), m) { nav.push(Screen.AddPlaylist(PlaylistType.M3U_FILE)) }
-        }
-        if (narrow) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) { cards(Modifier.fillMaxWidth().height(96.dp)) }
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) { cards(Modifier.width(196.dp).height(118.dp)) }
+        Spacer(Modifier.height(22.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) {
+            Column(Modifier.width(if (narrow) 320.dp else 420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SourceRow(androidx.compose.material.icons.Icons.Rounded.Layers, t("Xtream Codes"), t("Server, username and password"), Modifier.focusRequester(first)) { nav.push(Screen.AddPlaylist(PlaylistType.XTREAM)) }
+                SourceRow(androidx.compose.material.icons.Icons.Rounded.Link, t("M3U link"), t("Paste a playlist web address"), Modifier) { nav.push(Screen.AddPlaylist(PlaylistType.M3U_URL)) }
+                SourceRow(androidx.compose.material.icons.Icons.Rounded.AccountTree, t("Stalker portal"), t("Portal address and MAC"), Modifier.testTag("welcome_stalker")) { nav.push(Screen.AddPlaylist(PlaylistType.STALKER)) }
+                SourceRow(androidx.compose.material.icons.Icons.Rounded.Description, t("Local file"), t("An .m3u file on this device"), Modifier) { nav.push(Screen.AddPlaylist(PlaylistType.M3U_FILE)) }
+            }
+            if (!narrow) Column(
+                Modifier.width(300.dp).glass(androidx.compose.foundation.shape.RoundedCornerShape(26.dp)).padding(22.dp).testTag("welcome_phone_note"),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(t("Set up with your phone"), style = TextStyle(color = Tokens.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold))
+                Text(
+                    t("Pick a provider type: the next screen shows an address and a code for your phone on the same Wi-Fi. Typing on the TV works too."),
+                    style = TextStyle(color = Tokens.TextSecondary, fontSize = 15.sp),
+                )
+            }
         }
         // Back from a reinstall or a new TV: a backup brings the playlists and settings back (GitHub discussion #15).
         Spacer(Modifier.height(24.dp))
@@ -111,11 +135,14 @@ fun WelcomeScreen() {
 }
 
 @Composable
-private fun SourceCard(title: String, subtitle: String, modifier: Modifier, onClick: () -> Unit) {
-    FocusSurface(onClick = onClick, modifier = modifier) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold))
-            Text(subtitle, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
+private fun SourceRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, modifier: Modifier, onClick: () -> Unit) {
+    FocusSurface(onClick = onClick, modifier = modifier.fillMaxWidth(), container = androidx.compose.ui.graphics.Color.Transparent, shape = Tokens.PillShape, scale = 1.03f) {
+        Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            androidx.tv.material3.Icon(icon, contentDescription = null, tint = Tokens.Text, modifier = Modifier.size(26.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(title, style = TextStyle(color = Tokens.Text, fontSize = 19.sp, fontWeight = FontWeight.Medium))
+                Text(subtitle, style = TextStyle(color = Tokens.TextSecondary, fontSize = 13.sp))
+            }
         }
     }
 }
