@@ -40,6 +40,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import app.tiviate.ui.theme.glass
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -737,9 +738,10 @@ fun PlayerScreen() {
         if (overlay == Overlay.Banner && settings.clockCorner == app.tiviate.data.ClockCorner.OFF && !inPip) {
             app.tiviate.ui.components.Clock(
                 androidx.compose.ui.text.TextStyle(color = androidx.compose.ui.graphics.Color.White, fontSize = app.tiviate.ui.theme.Tokens.HeadingSize),
+                // TV-05: the clock on a small glass pill.
                 Modifier.align(Alignment.TopEnd).padding(24.dp)
-                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.58f), app.tiviate.ui.theme.Tokens.SmallShape)
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .glass(app.tiviate.ui.theme.Glass.ChipShape, strong = true)
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
             )
         }
         when (val o = overlay) {

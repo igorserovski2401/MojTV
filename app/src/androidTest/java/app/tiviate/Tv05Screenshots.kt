@@ -142,10 +142,12 @@ class Tv05Screenshots {
         Remote.back()
         rule.waitUntil(4_000) { !rule.onAllNodesWithTagExists("scrub_overlay") }
 
-        // → the TV guide.
+        // The TV guide, from the menu.
         Remote.down()
         rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("dock_guide") }
-        Remote.right()
+        Thread.sleep(500) // the menu takes the focus
+        rule.onNodeWithTag("dock_guide").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        rule.waitForIdle()
         Remote.ok()
         rule.waitUntil(8_000) { rule.onAllNodesWithTagExists("guide_screen") }
         Thread.sleep(2_000)
@@ -164,6 +166,7 @@ class Tv05Screenshots {
         fun openFromMenu(tag: String, screenTag: String) {
             Remote.down()
             rule.waitUntil(3_000) { rule.onAllNodesWithTagExists(tag) }
+            Thread.sleep(500)
             rule.onNodeWithTag(tag).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
             rule.waitForIdle()
             Remote.ok()

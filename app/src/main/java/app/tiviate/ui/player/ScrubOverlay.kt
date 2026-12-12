@@ -127,11 +127,8 @@ fun ScrubOverlay(
                 val x = ((maxWidth * fraction) - w / 2).coerceIn(0.dp, (maxWidth - w).coerceAtLeast(0.dp))
                 Column(Modifier.offset(x = x).width(w).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
                     if (preview != null) {
-                        Box(
-                            Modifier.width(w).height(PREVIEW_H).clip(RoundedCornerShape(14.dp))
-                                .border(1.dp, Glass.LensRim, RoundedCornerShape(14.dp)).testTag("scrub_preview"),
-                            contentAlignment = Alignment.Center,
-                        ) { preview() }
+                        // The frame is drawn by the picture itself: with no picture there is no empty frame, only the time.
+                        Box(Modifier.width(w).height(PREVIEW_H).testTag("scrub_preview"), contentAlignment = Alignment.Center) { preview() }
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(timeOfDay, style = TextStyle(color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold), modifier = Modifier.testTag("scrub_time"))
