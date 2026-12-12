@@ -62,7 +62,9 @@ android {
     buildTypes {
         release {
             // MojTv: without a keystore.properties the release build is signed with the debug key, so it installs as is.
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // TV-05: a real release needs keystore.properties. Only the test build (-PtvTest, its own app id) may fall back
+            // to the debug key; otherwise the release stays unsigned, so no release ever goes out with the debug key.
+            signingConfig = signingConfigs.findByName("release") ?: if (project.hasProperty("tvTest")) signingConfigs.getByName("debug") else null
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

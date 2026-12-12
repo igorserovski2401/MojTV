@@ -30,6 +30,12 @@ jobs:
             app/schemas/*/10.json
           if-no-files-found: error
       - run: ./gradlew --no-daemon -PtvTest :app:testDebugUnitTest --tests 'app.tiviate.ui.UiLogicTest' --tests 'app.tiviate.ui.CountryLabelsTest' :app:assembleDebugAndroidTest
+      - name: Lint (release configuration)
+        if: always()
+        run: |
+          ./gradlew --no-daemon -PtvTest :app:lintRelease --continue > lint.log 2>&1 || echo "LINT FAILED"
+          tail -40 lint.log
+          for f in app/build/reports/lint-results-release.txt app/build/intermediates/lint_intermediate_text_report/release/*/lint-results-release.txt; do [ -f "$f" ] && { echo "== $f"; grep -E "Error|error:|Errors|errors," "$f" | head -60; tail -3 "$f"; }; done || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
