@@ -1,0 +1,707 @@
+package app.tiviate.ui.player
+
+import app.tiviate.ui.theme.glass
+import app.tiviate.ui.theme.glassEnter
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.border
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.itemKey
+import androidx.tv.material3.Text
+import app.tiviate.data.Category
+import app.tiviate.data.NowNext
+import app.tiviate.data.db.CategoryRow
+import app.tiviate.data.db.ChannelEntity
+import app.tiviate.data.db.PlaylistEntity
+import app.tiviate.ui.components.ChannelLogo
+import app.tiviate.ui.components.FocusSurface
+import app.tiviate.ui.components.HoldStepper
+import app.tiviate.ui.components.ProgressLine
+import app.tiviate.ui.components.formatTime
+import app.tiviate.ui.components.progressOf
+import app.tiviate.ui.components.rememberNow
+import app.tiviate.ui.theme.Tokens
+import app.tiviate.ui.components.RemoteImage
+import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.debounce
+import app.tiviate.ui.t
+import app.tiviate.ui.tf
+
+sealed interface RailEntry {
+    data object Search : RailEntry
+    data object Sports : RailEntry
+    data class Pick(val category: Category, val label: String, val count: Int?) : RailEntry
+    data class SwitchPlaylist(val playlist: PlaylistEntity) : RailEntry
+    /** A section's title in [railTree]: "All playlists" (null), or the playlist in use, which OK closes and opens again. */
+    data class Header(val playlist: PlaylistEntity?) : RailEntry
+    data object Settings : RailEntry
+}
+
+fun railEntries(
+    groups: List<CategoryRow>,
+    playlists: List<PlaylistEntity>,
+    activeId: Long?,
+    custom: List<app.tiviate.data.db.CustomGroupEntity> = emptyList(),
+    showAll: Boolean = true,
+    showFavorites: Boolean = true,
+    showRecent: Boolean = true,
+    /** The playlist has a guide, or scores are on: Sports is offered. */
+    sports: Boolean = false,
+    favoritesOnly: Boolean = false,
+    showCatchup: Boolean = false,
+): List<RailEntry> = buildList {
+    add(RailEntry.Search)
+    if (sports) add(RailEntry.Sports)
+    if (showAll && !favoritesOnly) add(RailEntry.Pick(Category.All, t("All channels"), groups.sumOf { it.count }.takeIf { it > 0 }))
+    if (showFavorites || favoritesOnly) add(RailEntry.Pick(Category.Favorites, t("Favorites"), null))
+    if ((showFavorites || favoritesOnly) && playlists.count { it.enabled } > 1) add(RailEntry.Pick(Category.AllFavorites, t("Global favorites"), null))
+    if (!favoritesOnly) {
+        if (showRecent) add(RailEntry.Pick(Category.Recent, t("Recent"), null))
+        if (showRecent && playlists.count { it.enabled } > 1) add(RailEntry.Pick(Category.AllRecent, t("Recent from all playlists"), null))
+        add(RailEntry.Pick(Category.Radio, t("Radio"), null))
+        if (showCatchup) add(RailEntry.Pick(Category.CatchUp, t("Catch-up"), null))
+        custom.forEach { add(RailEntry.Pick(Category.Custom(it.id, it.name), it.name, null)) }
+        groups.forEach { g -> g.name?.let { add(RailEntry.Pick(Category.Group(it), app.tiviate.ui.groupLabel(g.shownName ?: it), g.count)) } }
+    }
+    playlists.filter { it.id != activeId && it.enabled }.forEach { add(RailEntry.SwitchPlaylist(it)) }
+    add(RailEntry.Settings)
+}
+
+/** The player's list as playlist sections ([app.tiviate.ui.guide.groupTree]): Search and Sports first, Settings last. */
+fun railTree(flat: List<RailEntry>, playlists: List<PlaylistEntity>, activeId: Long?): List<RailEntry> {
+    val middle = flat.filter { it is RailEntry.Pick || it is RailEntry.SwitchPlaylist }
+    val sections = app.tiviate.ui.guide.playlistSections(
+        middle, playlists, activeId,
+        shared = { it is RailEntry.Pick && app.tiviate.ui.guide.isAllPlaylists(it.category) },
+        own = { it is RailEntry.Pick && !app.tiviate.ui.guide.isAllPlaylists(it.category) },
+        header = { RailEntry.Header(it) }, other = { RailEntry.SwitchPlaylist(it) },
+    )
+    if (sections === middle) return flat
+    return flat.filter { it == RailEntry.Search || it == RailEntry.Sports } + sections + flat.filter { it == RailEntry.Settings }
+}
+
+fun closeRailSection(entries: List<RailEntry>): List<RailEntry> =
+    app.tiviate.ui.guide.closedSection(entries, { it is RailEntry.Header && it.playlist != null }, { it is RailEntry.Pick })
+
+fun categoryLabel(c: Category) = when (c) {
+    Category.All -> t("All channels")
+    Category.Favorites -> t("Favorites")
+    Category.AllFavorites -> t("Global favorites")
+    Category.AllRecent -> t("Recent from all playlists")
+    Category.Recent -> t("Recent")
+    Category.Radio -> t("Radio")
+    Category.CatchUp -> t("Catch-up")
+    is Category.Group -> app.tiviate.ui.groupLabel(c.name)
+    is Category.Custom -> c.name
+}
+
+/**
+ * Channel list over the left of the video, with an optional categories rail and a details card
+ * for the focused channel (programme image, times, description and what's next).
+ */
+@OptIn(FlowPreview::class)
+@Composable
+fun ChannelPanel(
+    channels: LazyPagingItems<ChannelEntity>,
+    category: Category,
+    current: ChannelEntity?,
+    categoriesFocused: Boolean,
+    railEntries: List<RailEntry>,
+    favorites: Set<String>,
+    nowNext: Map<String, NowNext>,
+    showNumbers: Boolean,
+    /** Number the rows 1, 2, 3… instead of the channels' own numbers ("Number favorites", in Favorites). */
+    numberFromOne: Boolean = false,
+    showProgramme: Boolean,
+    showDescription: Boolean,
+    initialIndex: Int,
+    requestNowNext: (Collection<String>) -> Unit,
+    onTune: (ChannelEntity) -> Unit,
+    onRowMenu: (ChannelEntity) -> Unit = {},
+    /** Hold OK on a group in the categories (GitHub #14: its rename / hide / lock menu). */
+    onGroupMenu: (Category) -> Unit = {},
+    autoplayDelaySec: Int = 0,
+    onAutoplay: (ChannelEntity) -> Unit = {},
+    onRail: (RailEntry) -> Unit,
+    onOpenRail: () -> Unit,
+    onCloseRail: () -> Unit,
+    onBrowse: (Category) -> Unit = {},
+    /** Raised by one when the channel menu closes: the row highlighted last (the one held) gets the focus back. */
+    refocus: Int = 0,
+    /** "Loop lists": a single Down on the last row goes to the first, Up on the first to the last. */
+    wrap: Boolean = false,
+    /** "Left goes back to aired programmes": on such a channel Left opens [onArchive], a held Left the groups. */
+    hasArchive: (ChannelEntity) -> Boolean = { false },
+    onArchive: (ChannelEntity) -> Unit = {},
+    /** GitHub #83, #84 (TV): the focused channel's programmes beside the list; Right goes into them, OK [onProgramme]. */
+    programmes: Boolean = false,
+    /** An aired programme the channel's archive still has. */
+    playable: (ChannelEntity, app.tiviate.data.db.ProgrammeEntity) -> Boolean = { _, _ -> false },
+    onProgramme: (ChannelEntity, app.tiviate.data.db.ProgrammeEntity) -> Unit = { _, _ -> },
+) {
+    var expanded by remember(category, categoriesFocused) { mutableStateOf(false) }
+    val programmeFocus = remember { FocusRequester() }
+    val leftPress = remember { app.tiviate.ui.components.LongPressDetector() }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (initialIndex - 3).coerceAtLeast(0))
+    val rowFocus = remember { FocusRequester() }
+    var focused by remember { mutableStateOf<ChannelEntity?>(current) }
+    // Each row's focus handle, to give the focus back to the row the channel menu was opened on.
+    val rowHandles = remember(category) { HashMap<Long, FocusRequester>() }
+    LaunchedEffect(refocus) { if (refocus > 0) focusSoon(focused?.let { rowHandles[it.id] } ?: rowFocus) }
+    val now = rememberNow()
+    val focusManager = LocalFocusManager.current
+    // Autoplay: the channel you rest on starts playing after a short pause.
+    LaunchedEffect(focused?.stableKey, autoplayDelaySec) {
+        val f = focused ?: return@LaunchedEffect
+        if (autoplayDelaySec <= 0 || categoriesFocused) return@LaunchedEffect
+        delay(autoplayDelaySec * 1_000L)
+        onAutoplay(f)
+    }
+    fun pageRows() = (listState.layoutInfo.visibleItemsInfo.size - 1).coerceAtLeast(1)
+
+    // Holding Up/Down steps on its own (faster the longer it is held): the remote's own repeats
+    // arrive unevenly and every one restarts the focus scroll, which reads as stuttering.
+    val holdScope = rememberCoroutineScope()
+    // Loop lists (Reddit, a viewer's email): only the press itself wraps; a hold stops at the end as before.
+    var focusedIndex by remember { mutableStateOf(-1) }
+    val firstStep = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    fun wrapTo(index: Int) = holdScope.launch {
+        listState.scrollToItem(index)
+        repeat(30) {
+            val id = channels.peek(index)?.id
+            if (id != null && runCatching { rowHandles.getOrPut(id) { FocusRequester() }.requestFocus() }.isSuccess) return@launch
+            delay(16)
+        }
+    }
+    val hold = remember(wrap, channels, rowHandles) { HoldStepper { delta ->
+        val first = firstStep.getAndSet(false)
+        val last = channels.itemCount - 1
+        when {
+            last > 0 && delta > 0 && focusedIndex == last -> if (wrap && first) wrapTo(0)
+            last > 0 && delta < 0 && focusedIndex == 0 -> if (wrap && first) wrapTo(last)
+            else -> focusManager.moveFocus(if (delta < 0) FocusDirection.Up else FocusDirection.Down)
+        }
+    } }
+    androidx.compose.runtime.DisposableEffect(hold) { onDispose { hold.stop() } }
+
+    LaunchedEffect(listState, channels) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.index } }
+            .debounce(120)
+            // The list may have shrunk (category switch) since these indices were measured.
+            .collect { indices -> requestNowNext(indices.filter { it < channels.itemCount }.mapNotNull { i -> channels.peek(i)?.epgRef }) }
+    }
+    // Deep in a long category the target row is a placeholder at first: focus it once it has loaded.
+    val targetLoaded by remember(channels, initialIndex) {
+        derivedStateOf { initialIndex < channels.itemCount && channels.peek(initialIndex) != null }
+    }
+    // Another group (or the start row moved): bring the start row on screen so it can take the focus.
+    LaunchedEffect(category, initialIndex) {
+        listState.scrollToItem((initialIndex - 3).coerceAtLeast(0))
+    }
+    // An empty group (Catch-up without archives, Favorites before the first one) has no row to focus: its message takes
+    // the focus so Left and OK still lead back to the groups (Reddit: an empty group kept the remote stuck).
+    val emptyFocus = remember { FocusRequester() }
+    LaunchedEffect(categoriesFocused, channels.itemCount, targetLoaded, initialIndex) {
+        if (!categoriesFocused && !expanded) {
+            val target = if (channels.itemCount > 0) rowFocus else emptyFocus
+            repeat(10) {
+                if (runCatching { target.requestFocus() }.isSuccess) return@LaunchedEffect
+                delay(16)
+            }
+        }
+    }
+
+    Row(Modifier.fillMaxSize()) {
+        if (categoriesFocused) CategoriesRail(railEntries, category, onRail, onCloseRail, onBrowse, onGroupMenu)
+        Column(
+            Modifier
+                .then(if (programmes) Modifier.fillMaxWidth(0.30f) else Modifier.width(400.dp))
+                .fillMaxHeight()
+                // MojTv: a floating glass sheet, clear of the screen's edges, rising into place.
+                .padding(start = 14.dp, top = 14.dp, bottom = 14.dp)
+                .glassEnter(rise = 10.dp)
+                .background(Tokens.Background.copy(alpha = 0.96f), Tokens.SmallShape)
+                .padding(top = 22.dp, start = 14.dp, end = 10.dp)
+                .testTag("channel_panel"),
+        ) {
+            // GitHub #79: a car screen gets this layout without a remote; tapping the group's name opens the groups, as Left does.
+            Row(
+                Modifier.padding(start = 8.dp, bottom = 12.dp).testTag("channel_panel_title")
+                    .pointerInput(onOpenRail) { detectTapGestures { onOpenRail() } },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (app.tiviate.ui.LocalFormFactor.current != app.tiviate.ui.FormFactor.TV) {
+                    androidx.tv.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = t("Groups"), tint = Tokens.Cyan, modifier = Modifier.padding(end = 8.dp).size(24.dp))
+                }
+                Text(categoryLabel(category), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold))
+            }
+            if (channels.itemCount == 0) {
+                Text(
+                    t("No channels here yet"), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize),
+                    modifier = Modifier.padding(8.dp).testTag("channel_panel_empty").focusRequester(emptyFocus)
+                        .onPreviewKeyEvent { e ->
+                            val back = e.key == Key.DirectionLeft || e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                            if (back && e.type == KeyEventType.KeyDown) onOpenRail()
+                            back
+                        }
+                        .focusable(),
+                )
+            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onPreviewKeyEvent { e ->
+                        val archived = focused?.takeIf { e.key == Key.DirectionLeft && hasArchive(it) }
+                        if (archived != null) {
+                            when (leftPress.onKey(e.nativeKeyEvent)) {
+                                app.tiviate.ui.components.KeyAction.Short -> onOpenRail()
+                                app.tiviate.ui.components.KeyAction.Long -> onArchive(archived)
+                                app.tiviate.ui.components.KeyAction.None -> Unit
+                            }
+                            return@onPreviewKeyEvent true
+                        }
+                        when (e.type) {
+                            // Release stops the hold (the hold below is what moves the focus).
+                            KeyEventType.KeyUp -> when (e.key) {
+                                Key.DirectionUp, Key.DirectionDown -> { hold.stop(); true }
+                                else -> false
+                            }
+                            KeyEventType.KeyDown -> when (e.key) {
+                                Key.DirectionLeft -> { onOpenRail(); true }
+                                // Into the focused channel's programmes (as soon as they're listed); a channel without a guide: Right goes on as before.
+                                Key.DirectionRight -> (programmes && focused?.epgRef != null).also { if (it) expanded = true }
+                                Key.DirectionUp, Key.DirectionDown -> {
+                                    val delta = if (e.key == Key.DirectionUp) -1 else 1
+                                    if (e.nativeKeyEvent.repeatCount == 0) { firstStep.set(true); hold.start(delta, holdScope) }
+                                    true
+                                }
+                                // A page at a time: CH±, Pg± and RW/FF move the focus by one screen of rows.
+                                Key.PageDown, Key.ChannelDown, Key.MediaFastForward -> { repeat(pageRows()) { focusManager.moveFocus(FocusDirection.Down) }; true }
+                                Key.PageUp, Key.ChannelUp, Key.MediaRewind -> { repeat(pageRows()) { focusManager.moveFocus(FocusDirection.Up) }; true }
+                                else -> false
+                            }
+                            else -> false
+                        }
+                    },
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 40.dp),
+            ) {
+                items(count = channels.itemCount, key = channels.itemKey { it.id }, contentType = { "channel" }) { index ->
+                    val channel = channels[index]
+                    // The row the list starts on: the playing channel's place in this group, or the first row.
+                    // (Keyed on the playing channel only, a group without it had no focusable row at all.)
+                    val isTarget = index == initialIndex
+                    ChannelRow(
+                        channel = channel,
+                        isPlaying = channel != null && channel.stableKey == current?.stableKey,
+                        isFavorite = channel != null && channel.stableKey in favorites,
+                        info = if (showProgramme) channel?.epgRef?.let(nowNext::get) else null,
+                        now = now,
+                        showNumber = showNumbers,
+                        number = if (numberFromOne) index + 1 else null,
+                        modifier = (if (isTarget) Modifier.focusRequester(rowFocus) else Modifier)
+                            .then(if (channel != null) Modifier.focusRequester(rowHandles.getOrPut(channel.id) { FocusRequester() }) else Modifier)
+                            .onFocusChanged { if (it.isFocused && channel != null) { focused = channel; focusedIndex = index } },
+                        onClick = { channel?.let(onTune) },
+                        onLongClick = { channel?.let(onRowMenu) },
+                    )
+                }
+            }
+        }
+        if (!categoriesFocused) focused?.let { ch ->
+            if (expanded && programmes && ch.epgRef != null) {
+                ProgrammeColumn(
+                    ch, now, programmeFocus, showDescription, { playable(ch, it) }, { onProgramme(ch, it) },
+                    onLeft = { expanded = false; runCatching { rowHandles[ch.id]?.requestFocus() } },
+                )
+            } else if (!programmes) DetailsCard(ch, ch.epgRef?.let(nowNext::get), now, showDescription, Modifier.weight(1f))
+        }
+    }
+}
+
+/**
+ * GitHub #83 (just this channel's programmes) and #84 (selivanoff2009: the archive beside the list, no extra screen): the
+ * focused channel's programmes, the aired ones its archive still has above the one on now, the day's later ones below.
+ * Left or Back returns to the channel; the focused programme's description shows at the bottom.
+ */
+@Composable
+private fun ProgrammeColumn(
+    channel: ChannelEntity, now: Long, entry: FocusRequester, showDescription: Boolean,
+    playable: (app.tiviate.data.db.ProgrammeEntity) -> Boolean, onPick: (app.tiviate.data.db.ProgrammeEntity) -> Unit, onLeft: () -> Unit,
+) {
+    val graph = app.tiviate.ui.LocalGraph.current
+    val archive = app.tiviate.core.catchup.Catchup.supported(channel.catchupType, channel.catchupSource)
+    // Emptied only for another channel: the reload every 5 minutes keeps the rows (and the focus on one of them).
+    var list by remember(channel.epgRef) { mutableStateOf(emptyList<app.tiviate.data.db.ProgrammeEntity>()) }
+    LaunchedEffect(channel.epgRef, now / 300_000) {
+        val ref = channel.epgRef ?: return@LaunchedEffect
+        // Loaded only on explicit navigation.
+        val back = if (archive) (channel.catchupDays?.takeIf { it > 0 } ?: app.tiviate.core.catchup.Catchup.DEFAULT_DAYS).coerceAtMost(7) * 86_400_000L else 0L
+        list = graph.db.epg().programmesFor(listOf(ref), now - back, now + 24 * 3_600_000L)
+    }
+    val nowIndex = list.indexOfFirst { it.stopMs > now }.coerceAtLeast(0)
+    val state = rememberLazyListState()
+    // Brought to what's on now once per channel, not at every reload (the viewer may have scrolled).
+    LaunchedEffect(channel.epgRef, list.isNotEmpty()) { if (list.isNotEmpty()) { state.scrollToItem(nowIndex); focusSoon(entry) } }
+    var shown by remember(channel.id) { mutableStateOf<app.tiviate.data.db.ProgrammeEntity?>(null) }
+    // Back returns to the channel. (The system takes the Back key before the screen sees it, so a key handler can't.)
+    androidx.activity.compose.BackHandler { onLeft() }
+    Column(
+        Modifier.fillMaxWidth(0.40f).fillMaxHeight().padding(start = 8.dp, top = 14.dp, bottom = 14.dp)
+            .glassEnter(rise = 10.dp).background(Tokens.Surface.copy(alpha = 0.97f), Tokens.SmallShape)
+            .padding(top = 22.dp, start = 8.dp, end = 10.dp, bottom = 12.dp)
+            .testTag("channel_programmes"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
+        if (list.isEmpty()) {
+            val empty = remember { FocusRequester() }
+            LaunchedEffect(empty) { focusSoon(empty) }
+            Text(t("No programme information"), modifier = Modifier.padding(start = 8.dp)
+                .focusRequester(empty).onPreviewKeyEvent {
+                    if (it.key == Key.DirectionLeft && it.type == KeyEventType.KeyDown) onLeft()
+                    true
+                }.focusable(), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
+        }
+        LazyColumn(
+            state = state,
+            modifier = Modifier.weight(1f).onPreviewKeyEvent { e ->
+                when {
+                    e.key == Key.DirectionLeft -> { if (e.type == KeyEventType.KeyDown) onLeft(); true }
+                    e.key == Key.DirectionRight -> true
+                    else -> false
+                }
+            },
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            itemsIndexed(list, key = { _, p -> p.id }) { i, p ->
+                val aired = p.stopMs <= now
+                val onNow = p.startMs <= now && now < p.stopMs
+                val canPlay = aired && playable(p)
+                // A new day starts a little heading.
+                val day = app.tiviate.ui.guide.dayLabel(p.startMs, now)
+                if (i == 0 || app.tiviate.ui.guide.dayLabel(list[i - 1].startMs, now) != day) {
+                    Text(day, modifier = Modifier.padding(start = 8.dp, top = 6.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
+                }
+                FocusSurface(
+                    onClick = { onPick(p) },
+                    modifier = (if (i == nowIndex) Modifier.focusRequester(entry) else Modifier).fillMaxWidth()
+                        .onFocusChanged { if (it.isFocused) shown = p }
+                        .testTag(if (onNow) "channel_programme_now" else if (canPlay) "channel_programme_archive" else "channel_programme"),
+                    container = androidx.compose.ui.graphics.Color.Transparent, scale = 1f, plainFocus = true,
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(formatTime(p.startMs), style = TextStyle(color = if (onNow) Tokens.Cyan else Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
+                            Text(
+                                p.title, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = TextStyle(color = when { onNow -> Tokens.Cyan; aired && !canPlay -> Tokens.TextSecondary; else -> Tokens.Text }, fontSize = Tokens.BodySize, fontWeight = if (onNow) FontWeight.SemiBold else FontWeight.Normal),
+                            )
+                            if (p.isNew) app.tiviate.ui.components.NewBadge()
+                            // The archive has it: OK plays it.
+                            if (canPlay) androidx.tv.material3.Icon(androidx.compose.material.icons.Icons.Rounded.History, contentDescription = t("Catch-up"), tint = Tokens.TextSecondary, modifier = Modifier.size(16.dp))
+                        }
+                        if (onNow) ProgressLine(progressOf(p.startMs, p.stopMs, now), height = 2.dp)
+                    }
+                }
+            }
+        }
+        // What the focused programme is about (or the one on now's, until the focus comes here).
+        val about = shown ?: list.getOrNull(nowIndex)
+        if (showDescription) about?.description?.let {
+            Text(it, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp).testTag("channel_programme_about"), style = TextStyle(color = Tokens.Text, fontSize = Tokens.CaptionSize))
+        }
+    }
+}
+
+@Composable
+internal fun ChannelRow(
+    channel: ChannelEntity?,
+    isPlaying: Boolean,
+    isFavorite: Boolean,
+    info: NowNext?,
+    now: Long,
+    showNumber: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+    /** Shown instead of the channel's own number (favourites counted from 1). */
+    number: Int? = null,
+    onLongClick: () -> Unit = {},
+    /** Touch screens: a tap on the logo (instead of the row) shows the channel's programmes. */
+    onLogoClick: (() -> Unit)? = null,
+) {
+    var highlighted by remember { mutableStateOf(false) }
+    FocusSurface(
+        onClick = onClick, onLongClick = onLongClick,
+        modifier = modifier.fillMaxWidth().height(52.dp).onFocusChanged { highlighted = it.isFocused },
+        container = androidx.compose.ui.graphics.Color.Transparent, scale = 1f, plainFocus = true,
+    ) {
+        if (channel == null) return@FocusSurface
+        Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            if (isPlaying) Text("▶", style = TextStyle(color = Tokens.Live, fontSize = Tokens.CaptionSize))
+            if (showNumber) {
+                Text("${number ?: channel.number}", modifier = Modifier.width(32.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
+            }
+            if (onLogoClick == null) {
+                ChannelLogo(channel, 36.dp)
+            } else {
+                androidx.compose.foundation.layout.Box(
+                    Modifier.clickable(onClickLabel = t("Programmes"), role = androidx.compose.ui.semantics.Role.Button, onClick = onLogoClick)
+                        .testTag("phone_channel_logo"),
+                ) { ChannelLogo(channel, 36.dp) }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        (if (isFavorite) "★ " else "") + channel.name,
+                        modifier = Modifier.weight(1f, fill = false),
+                        maxLines = if (app.tiviate.ui.theme.ThemeState.twoLineNames) 2 else 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.Medium),
+                    )
+                    ArchiveMark(channel)
+                }
+                val p = info?.now
+                if (p != null) {
+                    Text(p.title, modifier = if (highlighted && app.tiviate.ui.theme.ThemeState.animations) Modifier.basicMarquee() else Modifier, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
+                    ProgressLine(progressOf(p.startMs, p.stopMs, now), height = 2.dp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailsCard(channel: ChannelEntity, info: NowNext?, now: Long, showDescription: Boolean, modifier: Modifier) {
+    Box(modifier.fillMaxHeight().padding(Tokens.SafeMargin), contentAlignment = Alignment.BottomEnd) {
+        Column(
+            Modifier.width(440.dp).glassEnter().glass(app.tiviate.ui.theme.Glass.SheetShape).padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val p = info?.now
+            p?.iconUrl?.let { url ->
+                RemoteImage(url, modifier = Modifier.fillMaxWidth().height(200.dp).background(Tokens.Raised, Tokens.SmallShape))
+            }
+            Text(channel.name, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
+            if (p != null) {
+                Text(p.title, style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${formatTime(p.startMs)} – ${formatTime(p.stopMs)}", style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
+                    if (p.isNew) app.tiviate.ui.components.NewBadge()
+                }
+                ProgressLine(progressOf(p.startMs, p.stopMs, now))
+                if (showDescription) p.description?.let { Text(it, style = TextStyle(color = Tokens.Text, fontSize = Tokens.CaptionSize), maxLines = 4, overflow = TextOverflow.Ellipsis) }
+                info.next?.let { Text(tf("Next  %s  %s", formatTime(it.startMs), it.title), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                // A viewer's email: what's on later (the evening), under now and next.
+                val graph = app.tiviate.ui.LocalGraph.current
+                val later by androidx.compose.runtime.produceState(emptyList<app.tiviate.data.db.ProgrammeEntity>(), channel.epgRef, now / 300_000) {
+                    val ref = channel.epgRef ?: return@produceState
+                    delay(250) // held Up/Down: only the row the focus rests on asks the guide
+                    value = graph.db.epg().programmesFor(listOf(ref), now, now + 12 * 3_600_000L).filter { it.startMs > now }.drop(1).take(5)
+                }
+                later.forEach {
+                    Text("${formatTime(it.startMs)}  ${it.title}", modifier = Modifier.testTag("channel_later"), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            } else {
+                Text(t("No programme information"), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize))
+            }
+        }
+    }
+}
+
+/**
+ * Browsing groups with the focus: a group's channels load once the focus has rested on it a moment. Holding Up/Down
+ * through many groups loaded every one on the way and felt heavy (owner, on his TV). Leaving the groups (Right, OK)
+ * loads the waiting one at once; when the groups close, nothing loads late.
+ */
+internal class SettledBrowse(private val scope: kotlinx.coroutines.CoroutineScope, private val browse: () -> (Category) -> Unit) {
+    private var job: kotlinx.coroutines.Job? = null
+    private var pending: Category? = null
+
+    fun focus(category: Category) {
+        pending = category
+        job?.cancel()
+        job = scope.launch { delay(SETTLE_MS); take()?.let(browse()) }
+    }
+
+    fun flush() {
+        job?.cancel()
+        take()?.let(browse())
+    }
+
+    private fun take(): Category? = pending.also { pending = null }
+
+    companion object {
+        const val SETTLE_MS = 300L
+    }
+}
+
+@Composable
+internal fun rememberSettledBrowse(onBrowse: (Category) -> Unit): SettledBrowse {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val latest by androidx.compose.runtime.rememberUpdatedState(onBrowse)
+    return remember { SettledBrowse(scope) { latest } }
+}
+
+@Composable
+private fun CategoriesRail(
+    entries: List<RailEntry>, selected: Category, onRail: (RailEntry) -> Unit, onClose: () -> Unit, onBrowse: (Category) -> Unit,
+    onHold: (Category) -> Unit,
+) {
+    val counts = groupCountsShown()
+    // Playlists as sections ([railTree]): OK on the open one closes it, and opens it again.
+    val tree = entries.any { it is RailEntry.Header }
+    var open by remember { androidx.compose.runtime.mutableStateOf(true) }
+    val shown = if (open) entries else closeRailSection(entries)
+    val first = remember { FocusRequester() }
+    // Focus starts on the group the rail opened on; moving through the groups shows their channels.
+    val openedOn = remember { selected }
+    val selectedIndex = shown.indexOfFirst { it is RailEntry.Pick && it.category == openedOn }.coerceAtLeast(0)
+    // Opens a few rows above its group; near the top it starts at the top (the "All playlists" title showed half cut off).
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = (selectedIndex - 3).let { if (it <= 3) 0 else it })
+    // Left keeps going (Reddit, Tokyotree): channel list, groups, then the other playlists at the end of the rail.
+    val playlistsAt = shown.indexOfFirst { it is RailEntry.SwitchPlaylist }
+    val playlistFocus = remember { FocusRequester() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val browse = rememberSettledBrowse(onBrowse)
+    LaunchedEffect(Unit) {
+        repeat(10) {
+            if (runCatching { first.requestFocus() }.isSuccess) return@LaunchedEffect
+            delay(16)
+        }
+    }
+    LazyColumn(
+        state = state,
+        modifier = Modifier
+            .width(300.dp)
+            .fillMaxHeight()
+            .padding(start = 14.dp, top = 14.dp, bottom = 14.dp)
+            .glass(app.tiviate.ui.theme.Glass.SheetShape, strong = true)
+            .padding(top = 22.dp, start = 12.dp, end = 10.dp)
+            .testTag("categories_rail")
+            .onPreviewKeyEvent { e ->
+                when {
+                    e.type != KeyEventType.KeyDown -> false
+                    e.key == Key.DirectionRight -> { browse.flush(); onClose(); true }
+                    // A fresh press only: the held Left that opened the rail mustn't run on into the playlists.
+                    e.key == Key.DirectionLeft && playlistsAt >= 0 && e.nativeKeyEvent.repeatCount == 0 -> {
+                        scope.launch { state.scrollToItem(playlistsAt); focusSoon(playlistFocus) }
+                        true
+                    }
+                    else -> false
+                }
+            },
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        itemsIndexed(shown, key = { i, e -> "$i-${e.hashCode()}" }) { i, entry ->
+            if (entry is RailEntry.Header && entry.playlist == null) {
+                Text(
+                    t("All playlists"), modifier = Modifier.padding(start = 12.dp, top = 4.dp).testTag("rail_header_all"),
+                    style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold),
+                )
+                return@itemsIndexed
+            }
+            val (label, count, highlight) = when (entry) {
+                RailEntry.Search -> Triple(t("Search"), null, false)
+                RailEntry.Sports -> Triple(t("Sports"), null, false)
+                RailEntry.Settings -> Triple(t("Settings"), null, false)
+                // A section: ^ open, v closed (the others open by switching to them).
+                is RailEntry.SwitchPlaylist -> Triple(if (tree) "${entry.playlist.name}  ⌄" else "⇄  ${entry.playlist.name}", null, false)
+                is RailEntry.Header -> Triple(entry.playlist!!.name + if (open) "  ⌃" else "  ⌄", null, false)
+                is RailEntry.Pick -> Triple(entry.label, entry.count?.takeIf { counts }, entry.category == selected)
+            }
+            FocusSurface(
+                onClick = { browse.flush(); if (entry is RailEntry.Header) open = !open else onRail(entry) },
+                onLongClick = (entry as? RailEntry.Pick)?.let { p -> { onHold(p.category) } },
+                modifier = (if (i == selectedIndex) Modifier.focusRequester(first) else Modifier)
+                    .then(if (i == playlistsAt) Modifier.focusRequester(playlistFocus) else Modifier)
+                    .then(if (entry is RailEntry.SwitchPlaylist) Modifier.testTag("rail_playlist_${entry.playlist.id}") else Modifier)
+                    .then(if (entry is RailEntry.Header) Modifier.testTag("rail_header_${entry.playlist?.id}") else Modifier)
+                    // A section's lists sit a little in from its title.
+                    .padding(start = if (tree && entry is RailEntry.Pick) 12.dp else 0.dp)
+                    .fillMaxWidth()
+                    .onFocusChanged { if (it.isFocused && entry is RailEntry.Pick) browse.focus(entry.category) },
+                container = androidx.compose.ui.graphics.Color.Transparent,
+                scale = 1.02f,
+            ) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = if (highlight) Tokens.Cyan else Tokens.Text, fontSize = Tokens.BodySize, fontWeight = if (highlight) FontWeight.SemiBold else FontWeight.Normal))
+                    count?.let { Text("$it", style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize), modifier = Modifier.testTag("group_count")) }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(40.dp)) }
+    }
+}
+
+/** A clock after the name of a channel with an archive (catch-up), as on the guide's past programmes (report #149). */
+/** Settings → Appearance → "Channel counts beside the groups" (Reddit, flchamp89: some want them gone). */
+@Composable
+internal fun groupCountsShown(): Boolean {
+    val graph = app.tiviate.ui.LocalGraph.current
+    val flow = remember(graph) { graph.settings.screenSettings.map { it.groupCounts }.distinctUntilChanged() }
+    return flow.collectAsState(initial = true).value
+}
+
+@Composable
+internal fun ArchiveMark(channel: ChannelEntity) {
+    if (!app.tiviate.core.catchup.Catchup.supported(channel.catchupType, channel.catchupSource)) return
+    androidx.tv.material3.Icon(
+        androidx.compose.material.icons.Icons.Rounded.History, contentDescription = t("Catch-up"), tint = Tokens.TextSecondary,
+        modifier = Modifier.size(16.dp).testTag("channel_archive"),
+    )
+}

@@ -1,0 +1,4 @@
+PASS SQLite 9 to 10, existing row and group kept
+PASS radio flag, group, FM, Cyrillic, hidden rows, hidden groups, playlist isolation, kids
+PASS 27 option labels and default order
+PASS 43 JSON files and six regional translations

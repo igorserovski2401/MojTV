@@ -1,0 +1,513 @@
+--- a/app/src/main/java/app/tiviate/ui/components/Time.kt
++++ b/app/src/main/java/app/tiviate/ui/components/Time.kt
+@@ -83,7 +83,7 @@
+ @Composable
+ fun ProgressLine(progress: Float, modifier: Modifier = Modifier, height: Dp = 3.dp) {
+     Box(modifier.fillMaxWidth().height(height).clip(Tokens.SmallShape).background(Tokens.Outline)) {
+-        Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Tokens.Cyan))
++        Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Tokens.Live))
+     }
+ }
+ 
+@@ -106,14 +106,14 @@
+         )
+     }
+ }
+-
+-/** The guide's "New": a first showing (XMLTV `<new/>`), beside a programme's time (a TiviMate update's idea). */
+-@androidx.compose.runtime.Composable
+-fun NewBadge(modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier) {
+-    androidx.tv.material3.Text(
+-        app.tiviate.ui.t("New"),
+-        modifier = modifier.border(1.dp, app.tiviate.ui.theme.Tokens.Cyan, app.tiviate.ui.theme.Tokens.PillShape)
+-            .padding(horizontal = 8.dp, vertical = 1.dp).testTag("programme_new"),
+-        style = androidx.compose.ui.text.TextStyle(color = app.tiviate.ui.theme.Tokens.Cyan, fontSize = app.tiviate.ui.theme.Tokens.CaptionSize, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+-    )
+-}
++
++/** The guide's "New": a first showing (XMLTV `<new/>`), beside a programme's time (a TiviMate update's idea). */
++@androidx.compose.runtime.Composable
++fun NewBadge(modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier) {
++    androidx.tv.material3.Text(
++        app.tiviate.ui.t("New"),
++        modifier = modifier.border(1.dp, app.tiviate.ui.theme.Tokens.Cyan, app.tiviate.ui.theme.Tokens.PillShape)
++            .padding(horizontal = 8.dp, vertical = 1.dp).testTag("programme_new"),
++        style = androidx.compose.ui.text.TextStyle(color = app.tiviate.ui.theme.Tokens.Cyan, fontSize = app.tiviate.ui.theme.Tokens.CaptionSize, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
++    )
++}
+--- a/app/src/main/java/app/tiviate/ui/components/Focus.kt
++++ b/app/src/main/java/app/tiviate/ui/components/Focus.kt
+@@ -50,6 +50,7 @@
+     container: Color = Tokens.Surface,
+     focusedContainer: Color = Tokens.Focused,
+     scale: Float = Tokens.FocusScale,
++    plainFocus: Boolean = false,
+     content: @Composable BoxScope.() -> Unit,
+ ) {
+     val touch = LocalInputModeManager.current.inputMode == InputMode.Touch
+@@ -62,7 +63,7 @@
+     var focused by remember { mutableStateOf(false) }
+     val sweep = remember { Animatable(-1f) }
+     LaunchedEffect(focused) {
+-        if (focused && !touch && app.tiviate.ui.theme.ThemeState.animations) {
++        if (!plainFocus && focused && !touch && app.tiviate.ui.theme.ThemeState.animations) {
+             sweep.snapTo(-0.05f)
+             sweep.animateTo(1.05f, tween(durationMillis = 640, easing = FastOutSlowInEasing))
+         }
+@@ -92,18 +93,18 @@
+         scale = ClickableSurfaceDefaults.scale(focusedScale = if (app.tiviate.ui.theme.ThemeState.animations && !touch) scale else 1f),
+         // MojTv glass: a hairline rim at rest; focused, the rim catches the light and runs into the accent colour.
+         border = ClickableSurfaceDefaults.border(
+-            border = Border(BorderStroke(1.dp, Glass.RestRim), shape = shape),
+-            focusedBorder = if (touch) Border.None else Border(BorderStroke(Tokens.FocusBorder, Glass.FocusRim), shape = shape),
++            border = if (plainFocus) Border.None else Border(BorderStroke(1.dp, Glass.RestRim), shape = shape),
++            focusedBorder = if (plainFocus || touch) Border.None else Border(BorderStroke(Tokens.FocusBorder, Glass.FocusRim), shape = shape),
+         ),
+         // One soft shadow under the focused card only (the tvOS lift); none at rest, so lists stay cheap to draw.
+         glow = ClickableSurfaceDefaults.glow(
+             glow = Glow.None,
+-            focusedGlow = if (touch || !app.tiviate.ui.theme.ThemeState.animations) Glow.None else Glow(elevationColor = Color.Black.copy(alpha = 0.55f), elevation = 10.dp),
++            focusedGlow = if (plainFocus || touch || !app.tiviate.ui.theme.ThemeState.animations) Glow.None else Glow(elevationColor = Color.Black.copy(alpha = 0.55f), elevation = 10.dp),
+             pressedGlow = Glow.None,
+         ),
+         content = {
+             content()
+-            if (focused && !touch) Box(
++            if (!plainFocus && focused && !touch) Box(
+                 Modifier.matchParentSize().drawBehind {
+                     val p = sweep.value
+                     if (p > 0f && p < 1f) drawRect(sweepBrush(p, size.width, size.height))
+--- a/app/src/main/java/app/tiviate/ui/theme/Tokens.kt
++++ b/app/src/main/java/app/tiviate/ui/theme/Tokens.kt
+@@ -62,27 +62,27 @@
+ /** Tiviate's own visual language, derived from the app logo (deep navy, blue → cyan). */
+ object Tokens {
+     val Background: Color get() = when (ThemeState.background) {
+-        BackgroundTheme.DARK -> Color(0xFF0A0712)
++        BackgroundTheme.DARK -> Color(0xFF09090B)
+         BackgroundTheme.BLACK -> Color(0xFF000000)
+         BackgroundTheme.BLUE_GREY -> Color(0xFF0F1720)
+     }
+     val Surface: Color get() = when (ThemeState.background) {
+-        BackgroundTheme.DARK -> Color(0xFF140F21)
++        BackgroundTheme.DARK -> Color(0xFF121216)
+         BackgroundTheme.BLACK -> Color(0xFF0B0B0B)
+         BackgroundTheme.BLUE_GREY -> Color(0xFF18232E)
+     }
+     val Raised: Color get() = when (ThemeState.background) {
+-        BackgroundTheme.DARK -> Color(0xFF1E1730)
++        BackgroundTheme.DARK -> Color(0xFF212125)
+         BackgroundTheme.BLACK -> Color(0xFF171717)
+         BackgroundTheme.BLUE_GREY -> Color(0xFF223140)
+     }
+     val Outline: Color get() = when (ThemeState.background) {
+-        BackgroundTheme.DARK -> Color(0xFF2E2547)
++        BackgroundTheme.DARK -> Color(0xFF48484E)
+         BackgroundTheme.BLACK -> Color(0xFF282828)
+         BackgroundTheme.BLUE_GREY -> Color(0xFF2E3F50)
+     }
+-    val Text = Color(0xFFF4F0FA)
+-    val TextSecondary = Color(0xFFA79CBF)
++    val Text = Color(0xFFFFFFFF)
++    val TextSecondary = Color(0xFFB8B8BF)
+     // MojTv: MOVE-like purple → magenta instead of blue → cyan.
+     val Blue = Color(0xFF6A2BE8)
+ 
+@@ -90,7 +90,7 @@
+     val Cyan: Color get() = ThemeState.accent
+     val Danger = Color(0xFFFF5A6E)
+     /** The playing ("live") channel: its own colour, different from the focus. */
+-    val Live = Color(0xFF3DDC84)
++    val Live = Color(0xFFE6007E)
+     /** The playing channel's outline: a light green, so the yellow selection stands out over it. */
+     val LiveSoft = Color(0xFF9BEFC0).copy(alpha = 0.6f)
+     /** The channel the viewer is moving through with Up/Down in the guide: yellow, noticed at once. */
+@@ -112,7 +112,7 @@
+ 
+     /** Focused rows and cards: a glow of the accent over the raised surface (white text stays readable). */
+     // MojTv: the focused card is the glass lit from inside (white), with the accent in its rim (see Glass).
+-    val Focused: Color get() = Color.White.copy(alpha = 0.20f).compositeOver(Raised)
++    val Focused: Color get() = Color(0xFF303035)
+     /** The selected (current) item when not focused: a faint accent tint. */
+     val Selected: Color get() = Cyan.copy(alpha = 0.12f).compositeOver(Surface)
+ 
+--- a/app/src/main/java/app/tiviate/ui/player/PlayerScreen.kt
++++ b/app/src/main/java/app/tiviate/ui/player/PlayerScreen.kt
+@@ -482,6 +482,15 @@
+         // MojTv: the key that ended the scrub mode lets go here, so its release doesn't also open something.
+         if (scrubSwallowUp == code) { if (!down) scrubSwallowUp = null; return true }
+         if (scrubTarget != null) {
++            if (code == AndroidKeyEvent.KEYCODE_MEDIA_PLAY && catchup == null && scrubInfo?.live == true) {
++                if (down) {
++                    scrubTarget = null
++                    engine.setScrubbing(false)
++                    engine.goLive()
++                    scrubSwallowUp = code
++                }
++                return true
++            }
+             when (code) {
+                 AndroidKeyEvent.KEYCODE_DPAD_LEFT, AndroidKeyEvent.KEYCODE_MEDIA_REWIND, AndroidKeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD -> { if (down) scrubKey(native, forward = false); return true }
+                 AndroidKeyEvent.KEYCODE_DPAD_RIGHT, AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD, AndroidKeyEvent.KEYCODE_MEDIA_SKIP_FORWARD -> { if (down) scrubKey(native, forward = true); return true }
+@@ -635,6 +644,14 @@
+         val fromOne = app.tiviate.data.numbersFromOne(category, settings.numberEachGroup, settings.numberFavorites)
+         val bannerPlace by androidx.compose.runtime.produceState<Int?>(null, bannerChannel?.id, category, fromOne) {
+             value = bannerChannel?.takeIf { fromOne }?.let { vm.placeOf(category, it) }
++        }
++        if (overlay == Overlay.Banner && settings.clockCorner == app.tiviate.data.ClockCorner.OFF && !inPip) {
++            app.tiviate.ui.components.Clock(
++                androidx.compose.ui.text.TextStyle(color = androidx.compose.ui.graphics.Color.White, fontSize = app.tiviate.ui.theme.Tokens.HeadingSize),
++                Modifier.align(Alignment.TopEnd).padding(24.dp)
++                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.58f), app.tiviate.ui.theme.Tokens.SmallShape)
++                    .padding(horizontal = 12.dp, vertical = 6.dp)
++            )
+         }
+         when (val o = overlay) {
+             Overlay.None -> Unit
+--- a/app/src/main/java/app/tiviate/ui/player/ChannelPanel.kt
++++ b/app/src/main/java/app/tiviate/ui/player/ChannelPanel.kt
+@@ -4,6 +4,7 @@
+ import app.tiviate.ui.theme.glassEnter
+ import kotlinx.coroutines.launch
+ import androidx.compose.foundation.border
++import androidx.compose.foundation.basicMarquee
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+@@ -189,6 +190,7 @@
+     playable: (ChannelEntity, app.tiviate.data.db.ProgrammeEntity) -> Boolean = { _, _ -> false },
+     onProgramme: (ChannelEntity, app.tiviate.data.db.ProgrammeEntity) -> Unit = { _, _ -> },
+ ) {
++    var expanded by remember(category, categoriesFocused) { mutableStateOf(false) }
+     val programmeFocus = remember { FocusRequester() }
+     val leftPress = remember { app.tiviate.ui.components.LongPressDetector() }
+     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (initialIndex - 3).coerceAtLeast(0))
+@@ -251,7 +253,7 @@
+     // the focus so Left and OK still lead back to the groups (Reddit: an empty group kept the remote stuck).
+     val emptyFocus = remember { FocusRequester() }
+     LaunchedEffect(categoriesFocused, channels.itemCount, targetLoaded, initialIndex) {
+-        if (!categoriesFocused) {
++        if (!categoriesFocused && !expanded) {
+             val target = if (channels.itemCount > 0) rowFocus else emptyFocus
+             repeat(10) {
+                 if (runCatching { target.requestFocus() }.isSuccess) return@LaunchedEffect
+@@ -264,12 +266,12 @@
+         if (categoriesFocused) CategoriesRail(railEntries, category, onRail, onCloseRail, onBrowse, onGroupMenu)
+         Column(
+             Modifier
+-                .width(400.dp)
++                .then(if (programmes) Modifier.fillMaxWidth(0.30f) else Modifier.width(400.dp))
+                 .fillMaxHeight()
+                 // MojTv: a floating glass sheet, clear of the screen's edges, rising into place.
+                 .padding(start = 14.dp, top = 14.dp, bottom = 14.dp)
+                 .glassEnter(rise = 10.dp)
+-                .glass(app.tiviate.ui.theme.Glass.SheetShape)
++                .background(Tokens.Background.copy(alpha = 0.96f), Tokens.SmallShape)
+                 .padding(top = 22.dp, start = 14.dp, end = 10.dp)
+                 .testTag("channel_panel"),
+         ) {
+@@ -304,8 +306,8 @@
+                         val archived = focused?.takeIf { e.key == Key.DirectionLeft && hasArchive(it) }
+                         if (archived != null) {
+                             when (leftPress.onKey(e.nativeKeyEvent)) {
+-                                app.tiviate.ui.components.KeyAction.Short -> onArchive(archived)
+-                                app.tiviate.ui.components.KeyAction.Long -> onOpenRail()
++                                app.tiviate.ui.components.KeyAction.Short -> onOpenRail()
++                                app.tiviate.ui.components.KeyAction.Long -> onArchive(archived)
+                                 app.tiviate.ui.components.KeyAction.None -> Unit
+                             }
+                             return@onPreviewKeyEvent true
+@@ -319,7 +321,7 @@
+                             KeyEventType.KeyDown -> when (e.key) {
+                                 Key.DirectionLeft -> { onOpenRail(); true }
+                                 // Into the focused channel's programmes (as soon as they're listed); a channel without a guide: Right goes on as before.
+-                                Key.DirectionRight -> (programmes && focused?.epgRef != null).also { if (it) holdScope.launch { focusSoon(programmeFocus) } }
++                                Key.DirectionRight -> (programmes && focused?.epgRef != null).also { if (it) expanded = true }
+                                 Key.DirectionUp, Key.DirectionDown -> {
+                                     val delta = if (e.key == Key.DirectionUp) -1 else 1
+                                     if (e.nativeKeyEvent.repeatCount == 0) { firstStep.set(true); hold.start(delta, holdScope) }
+@@ -359,12 +361,12 @@
+             }
+         }
+         if (!categoriesFocused) focused?.let { ch ->
+-            if (programmes && ch.epgRef != null) {
++            if (expanded && programmes && ch.epgRef != null) {
+                 ProgrammeColumn(
+                     ch, now, programmeFocus, showDescription, { playable(ch, it) }, { onProgramme(ch, it) },
+-                    onLeft = { runCatching { rowHandles[ch.id]?.requestFocus() } },
++                    onLeft = { expanded = false; runCatching { rowHandles[ch.id]?.requestFocus() } },
+                 )
+-            } else DetailsCard(ch, ch.epgRef?.let(nowNext::get), now, showDescription, Modifier.weight(1f))
++            } else if (!programmes) DetailsCard(ch, ch.epgRef?.let(nowNext::get), now, showDescription, Modifier.weight(1f))
+         }
+     }
+ }
+@@ -385,26 +387,34 @@
+     var list by remember(channel.epgRef) { mutableStateOf(emptyList<app.tiviate.data.db.ProgrammeEntity>()) }
+     LaunchedEffect(channel.epgRef, now / 300_000) {
+         val ref = channel.epgRef ?: return@LaunchedEffect
+-        delay(250) // held Up/Down in the channels: only the row the focus rests on asks the guide
++        // Loaded only on explicit navigation.
+         val back = if (archive) (channel.catchupDays?.takeIf { it > 0 } ?: app.tiviate.core.catchup.Catchup.DEFAULT_DAYS).coerceAtMost(7) * 86_400_000L else 0L
+         list = graph.db.epg().programmesFor(listOf(ref), now - back, now + 24 * 3_600_000L)
+     }
+     val nowIndex = list.indexOfFirst { it.stopMs > now }.coerceAtLeast(0)
+     val state = rememberLazyListState()
+     // Brought to what's on now once per channel, not at every reload (the viewer may have scrolled).
+-    LaunchedEffect(channel.epgRef, list.isNotEmpty()) { if (list.isNotEmpty()) state.scrollToItem((nowIndex - 2).coerceAtLeast(0)) }
++    LaunchedEffect(channel.epgRef, list.isNotEmpty()) { if (list.isNotEmpty()) { state.scrollToItem(nowIndex); focusSoon(entry) } }
+     var shown by remember(channel.id) { mutableStateOf<app.tiviate.data.db.ProgrammeEntity?>(null) }
+     // Back returns to the channel. (The system takes the Back key before the screen sees it, so a key handler can't.)
+-    var focusedHere by remember { mutableStateOf(false) }
+-    androidx.activity.compose.BackHandler(enabled = focusedHere) { onLeft() }
++    androidx.activity.compose.BackHandler { onLeft() }
+     Column(
+-        Modifier.width(340.dp).fillMaxHeight().padding(start = 10.dp, top = 14.dp, bottom = 14.dp).glassEnter(rise = 10.dp)
+-            .glass(app.tiviate.ui.theme.Glass.SheetShape).padding(top = 22.dp, start = 8.dp, end = 10.dp, bottom = 12.dp)
+-            .onFocusChanged { focusedHere = it.hasFocus }.testTag("channel_programmes"),
++        Modifier.fillMaxWidth(0.40f).fillMaxHeight().padding(start = 8.dp, top = 14.dp, bottom = 14.dp)
++            .glassEnter(rise = 10.dp).background(Tokens.Surface.copy(alpha = 0.97f), Tokens.SmallShape)
++            .padding(top = 22.dp, start = 8.dp, end = 10.dp, bottom = 12.dp)
++            .testTag("channel_programmes"),
+         verticalArrangement = Arrangement.spacedBy(8.dp),
+     ) {
+         Text(channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
+-        if (list.isEmpty()) Text(t("No programme information"), modifier = Modifier.padding(start = 8.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
++        if (list.isEmpty()) {
++            val empty = remember { FocusRequester() }
++            LaunchedEffect(empty) { focusSoon(empty) }
++            Text(t("No programme information"), modifier = Modifier.padding(start = 8.dp)
++                .focusRequester(empty).onPreviewKeyEvent {
++                    if (it.key == Key.DirectionLeft && it.type == KeyEventType.KeyDown) onLeft()
++                    true
++                }.focusable(), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
++        }
+         LazyColumn(
+             state = state,
+             modifier = Modifier.weight(1f).onPreviewKeyEvent { e ->
+@@ -430,7 +440,7 @@
+                     modifier = (if (i == nowIndex) Modifier.focusRequester(entry) else Modifier).fillMaxWidth()
+                         .onFocusChanged { if (it.isFocused) shown = p }
+                         .testTag(if (onNow) "channel_programme_now" else if (canPlay) "channel_programme_archive" else "channel_programme"),
+-                    container = androidx.compose.ui.graphics.Color.Transparent, scale = 1.02f,
++                    container = androidx.compose.ui.graphics.Color.Transparent, scale = 1f, plainFocus = true,
+                 ) {
+                     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp)) {
+                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+@@ -472,23 +482,25 @@
+     /** Touch screens: a tap on the logo (instead of the row) shows the channel's programmes. */
+     onLogoClick: (() -> Unit)? = null,
+ ) {
++    var highlighted by remember { mutableStateOf(false) }
+     FocusSurface(
+         onClick = onClick, onLongClick = onLongClick,
+-        modifier = modifier.fillMaxWidth().height(64.dp).then(if (isPlaying) Modifier.border(1.5.dp, Tokens.LiveSoft, Tokens.Shape) else Modifier),
+-        container = androidx.compose.ui.graphics.Color.Transparent, scale = 1.02f,
++        modifier = modifier.fillMaxWidth().height(52.dp).onFocusChanged { highlighted = it.isFocused },
++        container = androidx.compose.ui.graphics.Color.Transparent, scale = 1f, plainFocus = true,
+     ) {
+         if (channel == null) return@FocusSurface
+-        Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
++        Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
++            if (isPlaying) Text("▶", style = TextStyle(color = Tokens.Live, fontSize = Tokens.CaptionSize))
+             if (showNumber) {
+-                Text("${number ?: channel.number}", modifier = Modifier.width(40.dp), style = TextStyle(color = if (isPlaying) Tokens.Cyan else Tokens.TextSecondary, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
++                Text("${number ?: channel.number}", modifier = Modifier.width(32.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
+             }
+             if (onLogoClick == null) {
+-                ChannelLogo(channel, 48.dp)
++                ChannelLogo(channel, 36.dp)
+             } else {
+                 androidx.compose.foundation.layout.Box(
+                     Modifier.clickable(onClickLabel = t("Programmes"), role = androidx.compose.ui.semantics.Role.Button, onClick = onLogoClick)
+                         .testTag("phone_channel_logo"),
+-                ) { ChannelLogo(channel, 48.dp) }
++                ) { ChannelLogo(channel, 36.dp) }
+             }
+             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+@@ -497,13 +509,13 @@
+                         modifier = Modifier.weight(1f, fill = false),
+                         maxLines = if (app.tiviate.ui.theme.ThemeState.twoLineNames) 2 else 1,
+                         overflow = TextOverflow.Ellipsis,
+-                        style = TextStyle(color = if (isPlaying) Tokens.Cyan else Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.Medium),
++                        style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.Medium),
+                     )
+                     ArchiveMark(channel)
+                 }
+                 val p = info?.now
+                 if (p != null) {
+-                    Text(p.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
++                    Text(p.title, modifier = if (highlighted && app.tiviate.ui.theme.ThemeState.animations) Modifier.basicMarquee() else Modifier, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
+                     ProgressLine(progressOf(p.startMs, p.stopMs, now), height = 2.dp)
+                 }
+             }
+--- a/app/src/main/java/app/tiviate/ui/player/ZapBanner.kt
++++ b/app/src/main/java/app/tiviate/ui/player/ZapBanner.kt
+@@ -55,73 +55,48 @@
+ ) {
+     LaunchedEffect(channel.epgRef) { channel.epgRef?.let(requestInfo) }
+     val now = rememberNow()
+-    // MojTv: a floating glass card that rises into place, instead of a dark band across the picture.
+-    Box(
+-        modifier
+-            .fillMaxWidth()
+-            .padding(start = Tokens.SafeMargin, end = Tokens.SafeMargin, top = 64.dp, bottom = 26.dp)
+-            .glassEnter()
+-            .glass(app.tiviate.ui.theme.Glass.SheetShape)
+-            .padding(horizontal = 26.dp, vertical = 20.dp)
++    val settled = androidx.compose.runtime.remember(channel.id) { androidx.compose.runtime.mutableStateOf(false) }
++    LaunchedEffect(channel.id) {
++        kotlinx.coroutines.delay(420)
++        settled.value = true
++    }
++    Column(
++        modifier.fillMaxWidth()
++            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))))
++            .padding(start = Tokens.SafeMargin, end = Tokens.SafeMargin, top = 60.dp, bottom = 26.dp)
+             .testTag("zap_banner"),
++        verticalArrangement = Arrangement.spacedBy(10.dp),
+     ) {
+-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+-            above()
+-            ChannelInfo(channel, info, playback, showNumber, now, source, inCatchup, number)
+-        }
+-    }
+-}
+-
+-/** Logo, number and name, stream badges, programme on now with progress, next programme and the clock. */
+-@Composable
+-fun ChannelInfo(channel: ChannelEntity, info: NowNext?, playback: PlaybackState, showNumber: Boolean, now: Long, source: String? = null, inCatchup: Boolean = false, number: Int? = null) {
+-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+-        ChannelLogo(channel, 88.dp)
+-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+-            // "Show playlist and group name"
+-            source?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize)) }
+-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+-                if (showNumber) Text("${number ?: channel.number}", style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.Bold))
+-                Text(channel.name, style = TextStyle(color = Tokens.Text, fontSize = Tokens.TitleSize, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+-                Badges(playback)
+-            }
+-            val current = info?.now
+-            if (current != null) {
+-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+-                    Text("${formatTime(current.startMs)} – ${formatTime(current.stopMs)}", style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize))
+-                    Text(current.title, style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+-                }
+-                // While watching a catch-up, this line measures the programme on air *now*, not the one
+-                // being watched — next to the catch-up seek bar it read as a second, contradicting progress bar.
+-                if (!inCatchup) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+-                    ProgressLine(progressOf(current.startMs, current.stopMs, now), Modifier.width(520.dp))
+-                    Text(tf("%d min left", minutesLeft(current.stopMs, now)), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
+-                }
+-                info.next?.let { next ->
+-                    Text(tf("Next: %s  %s", formatTime(next.startMs), next.title), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize), maxLines = 1, overflow = TextOverflow.Ellipsis)
+-                }
+-            } else {
+-                Text(t("No programme information"), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize))
+-            }
+-        }
+-        Clock(TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.Medium))
++        if (settled.value) above()
++        ChannelInfo(channel, info, playback, showNumber, now, source, inCatchup, number, settled.value)
+     }
+ }
+ 
+ @Composable
+-private fun Badges(p: PlaybackState) {
+-    val labels = buildList {
+-        if (p.videoHeight > 0) add(resolutionLabel(p.videoHeight))
+-        p.frameRate?.let { add("${"%.0f".format(it)} fps") }
+-        p.audioLabel?.let { add(it) }
+-    }
+-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+-        labels.forEach {
+-            Text(
+-                it,
+-                style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Medium),
+-                modifier = Modifier.glass(app.tiviate.ui.theme.Glass.ChipShape).padding(horizontal = 10.dp, vertical = 2.dp),
+-            )
++@Suppress("UNUSED_PARAMETER")
++fun ChannelInfo(channel: ChannelEntity, info: NowNext?, playback: PlaybackState, showNumber: Boolean, now: Long, source: String? = null, inCatchup: Boolean = false, number: Int? = null, detailed: Boolean = true) {
++    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
++        ChannelLogo(channel, if (detailed) 72.dp else 42.dp)
++        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
++            val current = info?.now
++            val prefix = if (showNumber) "${number ?: channel.number}   " else ""
++            Text(prefix + channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
++                style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold))
++            if (detailed) {
++                source?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize)) }
++                if (current != null && !inCatchup) {
++                    Text(current.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
++                        style = TextStyle(color = Tokens.Text, fontSize = Tokens.TitleSize, fontWeight = FontWeight.Bold))
++                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
++                        Text("${formatTime(current.startMs)} – ${formatTime(current.stopMs)}", style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize))
++                        ProgressLine(progressOf(current.startMs, current.stopMs, now), Modifier.weight(1f), height = 2.dp)
++                        Text(tf("%d min left", minutesLeft(current.stopMs, now)), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
++                    }
++                    info?.next?.let { next ->
++                        Text(tf("Next: %s  %s", formatTime(next.startMs), next.title), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize), maxLines = 1, overflow = TextOverflow.Ellipsis)
++                    }
++                }
++            }
+         }
+     }
+ }
+--- a/app/src/main/java/app/tiviate/ui/player/ScrubOverlay.kt
++++ b/app/src/main/java/app/tiviate/ui/player/ScrubOverlay.kt
+@@ -77,7 +77,7 @@
+         info.live -> clockOfDay(now - info.durationMs).dropLast(3)
+         else -> "0:00"
+     }
+-    val accent = Tokens.Cyan
++    val accent = Tokens.Live
+ 
+     Box(modifier.fillMaxSize().testTag("scrub_overlay")) {
+         // A soft dark fade at the bottom so the bar reads on any picture; the picture itself stays visible.
+@@ -92,7 +92,7 @@
+             verticalAlignment = Alignment.CenterVertically,
+             horizontalArrangement = Arrangement.spacedBy(10.dp),
+         ) {
+-            Text(if (atLive) "●" else "⏸", style = TextStyle(color = if (atLive) Tokens.Danger else Tokens.Text, fontSize = 16.sp))
++            Text(if (atLive) "●" else "⏸", style = TextStyle(color = if (atLive) Tokens.Live else Tokens.Text, fontSize = 16.sp))
+             Text(
+                 if (atLive) t("Live") else if (behindMs > 0) "−" + clock(behindMs) else timeOfDay,
+                 style = TextStyle(color = Tokens.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold),
+@@ -131,7 +131,7 @@
+             }
+             Spacer(Modifier.height(6.dp))
+             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+-                Text(windowStart, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
++                Text(if (span == null && info.live) app.tiviate.ui.tf("Rewind to %s", windowStart) else windowStart, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
+                 Spacer(Modifier.weight(1f))
+                 Text(
+                     when {
+@@ -139,7 +139,7 @@
+                         info.live -> t("Live")
+                         else -> clock(info.durationMs)
+                     },
+-                    style = TextStyle(color = if (info.live && span == null) Tokens.Danger else Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Bold),
++                    style = TextStyle(color = if (info.live && span == null) Tokens.Live else Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Bold),
+                 )
+             }
+             Spacer(Modifier.height(12.dp))
+@@ -149,6 +149,10 @@
+                 Spacer(Modifier.width(26.dp))
+                 KeyHint("OK", t("Play from here"))
+                 Spacer(Modifier.width(26.dp))
++                if (span == null && info.live) {
++                    KeyHint("▶", t("Back to live"))
++                    Spacer(Modifier.width(20.dp))
++                }
+                 KeyHint("↩", t("Cancel"))
+             }
+         }
+--- a/app/src/main/assets/i18n/de.json
++++ b/app/src/main/assets/i18n/de.json
+@@ -1,4 +1,5 @@
+ {
++"Rewind to %s": "Zurückspulen bis %s Uhr",
+ "Left/Right rewind live TV": "Links/Rechts spult Live-TV zurück/vor",
+ "Magenta": "Magenta",
+ "On": "An",

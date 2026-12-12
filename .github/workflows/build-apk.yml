@@ -1,0 +1,36 @@
+name: MojTV HD Test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x gradlew && ./gradlew --no-daemon -PtvTest :core:test :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MojTV-HD-Test
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/schemas/*/10.json
+          if-no-files-found: error
+      - run: ./gradlew --no-daemon -PtvTest :app:testDebugUnitTest --tests 'app.tiviate.ui.UiLogicTest' --tests 'app.tiviate.ui.CountryLabelsTest' :app:assembleDebugAndroidTest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reports
+          path: |
+            app/build/reports/tests/
+            core/build/reports/tests/
