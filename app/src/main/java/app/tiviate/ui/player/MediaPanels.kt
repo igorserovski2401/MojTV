@@ -34,8 +34,7 @@ internal fun SeekPicture(engine: Media3Engine, stamp: Long, modifier: Modifier) 
     var image by remember(engine, stamp) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(engine, stamp) { image = engine.seekPicture() }
     image?.let {
-        Image(it.asImageBitmap(), null, modifier.width(176.dp).height(99.dp).clip(Tokens.SmallShape),
-            contentScale = ContentScale.Fit)
+        Image(it.asImageBitmap(), null, modifier.clip(Tokens.SmallShape), contentScale = ContentScale.Crop)
     }
 }
 

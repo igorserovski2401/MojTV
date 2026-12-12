@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -57,10 +59,14 @@ const val SCRUB_LIVE_EDGE_MS = 8_000L
  * [targetMs] is a position in [info]'s window; [span] the archived programme (start, stop as epoch ms), if any.
  */
 @Composable
-fun ScrubOverlay(info: SeekInfo, targetMs: Long, span: Pair<Long, Long>?, title: String?, modifier: Modifier = Modifier, boundaries: List<Long> = emptyList()) {
+fun ScrubOverlay(
+    info: SeekInfo, targetMs: Long, span: Pair<Long, Long>?, title: String?, modifier: Modifier = Modifier, boundaries: List<Long> = emptyList(),
+    /** TV-05: the picture at the chosen place, drawn just above the playhead (nothing while there is none: no stale picture). */
+    preview: (@Composable () -> Unit)? = null,
+) {
     val total = (span?.let { it.second - it.first } ?: info.durationMs).coerceAtLeast(1L)
     val targetFraction = (targetMs.toFloat() / total).coerceIn(0f, 1f)
-    // The lens glides after the remote on the follow spring instead of jumping: each press reads as a movement.
+    // The playhead glides after the remote on the follow spring instead of jumping: each press reads as a movement.
     val fraction by animateFloatAsState(targetFraction, Glass.follow(), label = "scrub")
     val now = System.currentTimeMillis()
     val atLive = span == null && info.live && info.durationMs - targetMs < SCRUB_LIVE_EDGE_MS
@@ -77,101 +83,81 @@ fun ScrubOverlay(info: SeekInfo, targetMs: Long, span: Pair<Long, Long>?, title:
         info.live -> clockOfDay(now - info.durationMs).dropLast(3)
         else -> "0:00"
     }
+    val windowEnd = when {
+        span != null -> clockOfDay(span.second).dropLast(3)
+        info.live -> t("Live")
+        else -> clock(info.durationMs)
+    }
     val accent = Tokens.Live
+    val label = 64.dp
+    val gap = 14.dp
 
     Box(modifier.fillMaxSize().testTag("scrub_overlay")) {
-        // A soft dark fade at the bottom so the bar reads on any picture; the picture itself stays visible.
+        // A soft fade at the bottom so the line reads on any picture; the picture itself stays visible.
         Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(190.dp)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f)))),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(230.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))),
         )
-        // Top: which way and how far, big enough to read from the sofa.
+        // Top: what is on at the chosen place, and how far behind live.
         Row(
-            Modifier.align(Alignment.TopCenter).padding(top = 28.dp)
-                .glassEnter().glass(Glass.ChipShape, strong = true).padding(horizontal = 20.dp, vertical = 9.dp),
+            Modifier.align(Alignment.TopStart).padding(start = Tokens.SafeMargin + 4.dp, end = Tokens.SafeMargin, top = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(if (atLive) "●" else "⏸", style = TextStyle(color = if (atLive) Tokens.Live else Tokens.Text, fontSize = 16.sp))
-            Text(
-                if (atLive) t("Live") else if (behindMs > 0) "−" + clock(behindMs) else timeOfDay,
-                style = TextStyle(color = Tokens.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold),
-            )
-        }
-
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = Tokens.SafeMargin, vertical = 18.dp)
-                .glassEnter().glass(Glass.SheetShape).padding(horizontal = 24.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             if (!title.isNullOrBlank()) {
-                Text(title, maxLines = 1, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Medium))
-                Spacer(Modifier.height(6.dp))
+                Text(title, maxLines = 1, style = TextStyle(color = Tokens.Text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold))
             }
-            // The time bubble rides above the thumb.
-            BoxWithConstraints(Modifier.fillMaxWidth().height(34.dp)) {
-                val bubble = 92.dp
-                val x = ((maxWidth * fraction) - bubble / 2).coerceIn(0.dp, maxWidth - bubble)
-                // The lens: the accent seen through glass, with the glass rim.
-                Box(
-                    Modifier.offset(x = x).width(bubble).height(30.dp)
-                        .background(accent.copy(alpha = 0.85f), Glass.ChipShape)
-                        .background(Glass.Fill, Glass.ChipShape)
-                        .border(1.dp, Glass.Rim, Glass.ChipShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(timeOfDay, style = TextStyle(color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold))
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-            // The bar: what is kept (grey), up to the chosen place (accent), the thumb.
-            BoxWithConstraints(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.CenterStart) {
-                Box(Modifier.fillMaxWidth().height(8.dp).background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(4.dp)))
-                Box(Modifier.width(maxWidth * fraction).height(8.dp).background(accent, RoundedCornerShape(4.dp)))
-                boundaries.forEach { point ->
-                    Box(Modifier.offset(x = (maxWidth - 2.dp) * (point.toFloat() / total).coerceIn(0f, 1f))
-                        .width(2.dp).height(14.dp).background(Color.White))
-                }
-                Box(Modifier.offset(x = (maxWidth - 20.dp) * fraction).size(20.dp).background(Color.White, CircleShape))
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (span == null && info.live) app.tiviate.ui.tf("Rewind to %s", windowStart) else windowStart, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
-                Spacer(Modifier.weight(1f))
+            Row(
+                Modifier.glassEnter().glass(Glass.ChipShape, strong = true).padding(horizontal = 16.dp, vertical = 6.dp).testTag("scrub_behind"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (atLive) Box(Modifier.size(8.dp).background(Tokens.Live, CircleShape))
                 Text(
-                    when {
-                        span != null -> clockOfDay(span.second).dropLast(3)
-                        info.live -> t("Live")
-                        else -> clock(info.durationMs)
-                    },
-                    style = TextStyle(color = if (info.live && span == null) Tokens.Live else Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Bold),
+                    if (atLive) t("Live") else if (behindMs > 0) "−" + clock(behindMs) else timeOfDay,
+                    style = TextStyle(color = Tokens.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
                 )
             }
-            Spacer(Modifier.height(12.dp))
-            // The keys, always in view: nothing to remember.
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                KeyHint("◀ ▶", t("Rewind / forward (hold: faster)"))
-                Spacer(Modifier.width(26.dp))
-                KeyHint("OK", t("Play from here"))
-                Spacer(Modifier.width(26.dp))
-                if (span == null && info.live) {
-                    KeyHint("↓", t("Back to live"))
-                    Spacer(Modifier.width(20.dp))
+        }
+
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = Tokens.SafeMargin, end = Tokens.SafeMargin, bottom = 22.dp)) {
+            // The preview and the time ride above the playhead, held inside the screen at both ends.
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = label + gap).height(PREVIEW_H + 34.dp)) {
+                val w = PREVIEW_W
+                val x = ((maxWidth * fraction) - w / 2).coerceIn(0.dp, (maxWidth - w).coerceAtLeast(0.dp))
+                Column(Modifier.offset(x = x).width(w).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                    if (preview != null) {
+                        Box(
+                            Modifier.width(w).height(PREVIEW_H).clip(RoundedCornerShape(14.dp))
+                                .border(1.dp, Glass.LensRim, RoundedCornerShape(14.dp)).testTag("scrub_preview"),
+                            contentAlignment = Alignment.Center,
+                        ) { preview() }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(timeOfDay, style = TextStyle(color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold), modifier = Modifier.testTag("scrub_time"))
                 }
-                KeyHint("↩", t("Cancel"))
+            }
+            Spacer(Modifier.height(6.dp))
+            // One line: start, what is kept, the playhead, the end (Live).
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
+                Text(windowStart, modifier = Modifier.width(label), style = TextStyle(color = Tokens.Text, fontSize = 15.sp))
+                BoxWithConstraints(Modifier.weight(1f).height(20.dp), contentAlignment = Alignment.CenterStart) {
+                    Box(Modifier.fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = 0.28f), RoundedCornerShape(2.dp)))
+                    Box(Modifier.width(maxWidth * fraction).height(4.dp).background(accent, RoundedCornerShape(2.dp)))
+                    boundaries.forEach { point ->
+                        Box(Modifier.offset(x = (maxWidth - 2.dp) * (point.toFloat() / total).coerceIn(0f, 1f))
+                            .width(2.dp).height(10.dp).background(Color.White.copy(alpha = 0.7f)))
+                    }
+                    Box(Modifier.offset(x = (maxWidth - 18.dp) * fraction).size(18.dp).background(Color.White, CircleShape).border(1.dp, Glass.LensRim, CircleShape))
+                }
+                Text(
+                    windowEnd, modifier = Modifier.width(label), textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    style = TextStyle(color = Tokens.Text, fontSize = 15.sp, fontWeight = if (info.live && span == null) FontWeight.SemiBold else FontWeight.Normal),
+                )
             }
         }
     }
 }
 
-@Composable
-private fun KeyHint(key: String, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(
-            Modifier.glass(Glass.ChipShape).padding(horizontal = 10.dp, vertical = 2.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(key, style = TextStyle(color = Tokens.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold))
-        }
-        Text(label, style = TextStyle(color = Tokens.Text, fontSize = 13.sp))
-    }
-}
+private val PREVIEW_W = 200.dp
+private val PREVIEW_H = 112.dp

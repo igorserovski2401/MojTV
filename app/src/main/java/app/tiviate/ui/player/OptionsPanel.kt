@@ -121,6 +121,8 @@ fun OptionsPanel(
     wrap: Boolean = false,
     /** "Show playlist and group name" (Settings): the line under the channel, also here, since phones open the options on a tap (Reddit). */
     source: String? = null,
+    /** TV-05: the heading over the tiles ("Quick options", opened with ↓ from the main menu or a long OK). */
+    title: String? = null,
 ) {
     val now = rememberNow()
     val focus = remember { FocusRequester() }
@@ -155,6 +157,7 @@ fun OptionsPanel(
         ) {
             channel?.let { ChannelInfo(it, info, playback, showNumber, now, source = source, inCatchup = inCatchup, number = number) }
             top()
+            title?.let { Text(it, modifier = Modifier.padding(start = 6.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold)) }
             // Tiles are sized so a whole number fits the width: no tile is cut at the screen edge.
             BoxWithConstraints(Modifier.fillMaxWidth()) {
             val gap = 14.dp
@@ -193,9 +196,11 @@ fun OptionsPanel(
                             .zIndex(if (distance == 0) 2f else if (distance == 1) 1f else 0f)
                             .graphicsLayer { scaleX = dockScale; scaleY = dockScale; transformOrigin = TransformOrigin(0.5f, 1f) }
                             .width(tileWidth).height(94.dp).testTag(o.tag),
-                        container = Color.White.copy(alpha = 0.07f),
+                        // TV-05: the tiles sit on the one glass sheet; only the focused one shows, as the lens.
+                        container = Color.Transparent,
                         shape = app.tiviate.ui.theme.Glass.CardShape,
                         scale = 1f,
+                        plainFocus = true,
                     ) {
                         Column(
                             Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 6.dp),

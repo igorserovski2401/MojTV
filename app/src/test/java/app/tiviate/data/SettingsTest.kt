@@ -105,6 +105,17 @@ class SettingsTest {
         assertTrue("automatic is remembered", !store.settings.first().highestQuality)
     }
 
+    /** TV-05: a key profile stored by an earlier version stays as it was (only new installs get the TV profile). */
+    @Test
+    fun earlierKeyProfileIsKept() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val store = SettingsStore.forFile(File(context.filesDir, "settings-keys-${System.nanoTime()}.preferences_pb"))
+        store.update { it.copy(upDownMode = UpDownMode.UP_NEXT_DOWN_OPTIONS) }
+        assertEquals(UpDownMode.UP_NEXT_DOWN_OPTIONS, store.settings.first().upDownMode)
+        store.update { it.copy(okOpensChannelList = false) }
+        assertEquals(UpDownMode.UP_NEXT_DOWN_OPTIONS, store.settings.first().upDownMode)
+    }
+
     @Test
     fun b1SettingsHaveDefaultsAndPersist() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -112,7 +123,8 @@ class SettingsTest {
 
         val d = store.settings.first()
         assertTrue("exit asks for a second Back", d.confirmExit)
-        assertEquals(UpDownMode.UP_NEXT_DOWN_OPTIONS, d.upDownMode)
+        // TV-05: a new install gets the TV profile (Up: recent channels, Down: menu).
+        assertEquals(UpDownMode.UP_RECENT_DOWN_MENU, d.upDownMode)
         assertNull(d.preferredAudioLanguage)
         assertFalse(d.subtitlesForAll)
         assertNull(d.preferredTextLanguage)

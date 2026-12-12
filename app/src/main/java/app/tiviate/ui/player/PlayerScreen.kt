@@ -172,7 +172,7 @@ fun PlayerScreen() {
     // "Close the channel list and options after N s": an idle panel closes by itself.
     LaunchedEffect(overlay, settings.panelTimeoutSec, lastInputAt, playback.isPaused, audioOnly, category) {
         val seconds = if (audioOnly && category == Category.Radio && overlay is Overlay.Panel) 30 else settings.panelTimeoutSec
-        if (seconds > 0 && (overlay is Overlay.Panel || overlay == Overlay.Options)) {
+        if (seconds > 0 && (overlay is Overlay.Panel || overlay == Overlay.Options || overlay == Overlay.Dock || overlay == Overlay.Recent)) {
             delay(seconds * 1_000L)
             vm.close()
         }
@@ -307,6 +307,27 @@ fun PlayerScreen() {
     }
 
 
+    // TV-05: the main menu's destinations in their standard order; only the ones this profile and playlist allow.
+    val tvProfile = settings.upDownMode == UpDownMode.UP_RECENT_DOWN_MENU && !phoneFullscreen
+    var optionsFromDock by remember { mutableStateOf(false) }
+    fun dockItems(): List<DockItem> = listOfNotNull(
+        DockItem(DockTags.LIVE, t("Live TV"), DockTags.icon(DockTags.LIVE)) { vm.lastDockTag = DockTags.LIVE; openPanel(categories = false) },
+        if (settings.guideScreen || hasGuide) DockItem(DockTags.GUIDE, t("TV Guide"), DockTags.icon(DockTags.GUIDE)) { vm.lastDockTag = DockTags.GUIDE; vm.close(); showGuide() } else null,
+        if (!kidsProfile) DockItem(DockTags.DISCOVER, t("Discover"), DockTags.icon(DockTags.DISCOVER)) { vm.lastDockTag = DockTags.DISCOVER; vm.close(); nav.push(Screen.Library) } else null,
+        if (!settings.favoritesOnly) DockItem(DockTags.RADIO, t("Radio"), DockTags.icon(DockTags.RADIO)) {
+            vm.lastDockTag = DockTags.RADIO
+            browsing = null
+            panelIndex = 0
+            vm.selectCategory(Category.Radio)
+            vm.open(Overlay.Panel(false))
+        } else null,
+        if (!kidsProfile) DockItem(DockTags.LIBRARY, t("Media library"), DockTags.icon(DockTags.LIBRARY)) { vm.lastDockTag = DockTags.LIBRARY; vm.close(); nav.push(Screen.Recordings) } else null,
+        DockItem(DockTags.SETTINGS, t("Settings"), DockTags.icon(DockTags.SETTINGS)) { vm.lastDockTag = DockTags.SETTINGS; vm.close(); nav.push(Screen.Settings) },
+    )
+    val recent by androidx.compose.runtime.produceState(emptyList<app.tiviate.data.db.ChannelEntity>(), current?.id, overlay == Overlay.Recent) {
+        if (overlay == Overlay.Recent) value = vm.recentChannels(current?.id)
+    }
+
     // Settings → Remote buttons: an action of the viewer's for a button.
     fun runAction(action: String) {
         when (action) {
@@ -412,13 +433,20 @@ fun PlayerScreen() {
                             else -> vm.open(Overlay.Options)
                         }
                     }
-                    KeyAction.Long -> vm.open(Overlay.Options)
+                    KeyAction.Long -> { optionsFromDock = false; vm.open(Overlay.Options) }
                     KeyAction.None -> Unit
                 }
                 return true
             }
             // "Swap channel up and down" (Settings) turns these the other way round.
-            AndroidKeyEvent.KEYCODE_DPAD_UP, AndroidKeyEvent.KEYCODE_CHANNEL_UP, AndroidKeyEvent.KEYCODE_PAGE_UP -> {
+            // TV-05 standard profile: Up shows the channels watched last (CH+ still zaps).
+            AndroidKeyEvent.KEYCODE_DPAD_UP -> {
+                if (settings.upDownMode == UpDownMode.UP_RECENT_DOWN_MENU) {
+                    if (down && native.repeatCount == 0) vm.open(Overlay.Recent)
+                } else if (down && native.repeatCount % 3 == 0) vm.zap(forward = !settings.invertChannelKeys)
+                return true
+            }
+            AndroidKeyEvent.KEYCODE_CHANNEL_UP, AndroidKeyEvent.KEYCODE_PAGE_UP -> {
                 if (down && native.repeatCount % 3 == 0) vm.zap(forward = !settings.invertChannelKeys)
                 return true
             }
@@ -427,7 +455,8 @@ fun PlayerScreen() {
                 if (settings.upDownMode == UpDownMode.ZAP) {
                     if (down && native.repeatCount % 3 == 0) vm.zap(forward = settings.invertChannelKeys)
                 } else if (down && native.repeatCount == 0) {
-                    vm.open(Overlay.Options)
+                    // TV-05: Down opens the main menu; its Down leads on to the quick options.
+                    if (tvProfile) vm.open(Overlay.Dock) else { optionsFromDock = false; vm.open(Overlay.Options) }
                 }
                 return true
             }
@@ -596,6 +625,7 @@ fun PlayerScreen() {
             scrubTarget != null -> cancelScrub()
             sheet != null -> sheet = null
             overlay is Overlay.Picker -> vm.open(Overlay.Options)
+            overlay == Overlay.Options && optionsFromDock -> { optionsFromDock = false; vm.open(Overlay.Dock) }
             !inFullscreen -> vm.close()
             overlay == Overlay.Banner -> vm.close()
             phoneFullscreen -> leaveFullscreen()
@@ -672,10 +702,10 @@ fun PlayerScreen() {
                 val shows = rewindGuide.filter { it.epgRef == guideRef }
                 val label = shows.firstOrNull { at >= it.startMs && at < it.stopMs }?.title ?: current?.name
                 val marks = shows.map { it.startMs - origin }.filter { it > 0L && it < info.durationMs }
-                ScrubOverlay(info, target, catchup?.let { it.startMs to it.stopMs }, label, boundaries = marks)
-                if (settings.seekPictures && !audioOnly) {
-                    SeekPicture(engine, scrubInputAt, Modifier.align(Alignment.BottomCenter).padding(bottom = 198.dp))
-                }
+                ScrubOverlay(
+                    info, target, catchup?.let { it.startMs to it.stopMs }, label, boundaries = marks,
+                    preview = if (settings.seekPictures && !audioOnly) ({ SeekPicture(engine, scrubInputAt, Modifier.fillMaxSize()) }) else null,
+                )
             }
         }
         if (recordingNow != null && inFullscreen) {
@@ -825,6 +855,30 @@ fun PlayerScreen() {
                     },
                 )
             }
+            Overlay.Dock -> {
+                val ch = current
+                TvDock(
+                    channel = ch,
+                    info = ch?.epgRef?.let(vm.nowNext::get),
+                    items = dockItems(),
+                    focusTag = vm.lastDockTag,
+                    requestInfo = { ref -> vm.loadNowNext(listOf(ref)) },
+                    onFocusTag = { vm.lastDockTag = it },
+                    onMore = { optionsFromDock = true; vm.open(Overlay.Options) },
+                    onClose = { vm.close() },
+                    showNumber = settings.showChannelNumbers,
+                    inCatchup = catchup != null,
+                    number = bannerPlace.takeIf { ch?.id == bannerChannel?.id },
+                )
+            }
+            Overlay.Recent -> RecentChannels(
+                channels = recent,
+                nowNext = vm.nowNext,
+                requestInfo = vm::loadNowNext,
+                favorites = favorites,
+                showNumbers = settings.showChannelNumbers,
+                onTune = { ch -> vm.close(); vm.playEarlier(ch) },
+            )
             Overlay.Options -> {
                 val ch = current
                 val subtitle = remember(playback.channelKey, overlay) { engine.textTracks().firstOrNull { it.selected }?.label ?: t("Off") }
@@ -842,8 +896,10 @@ fun PlayerScreen() {
                     inCatchup = catchup != null,
                     number = bannerPlace.takeIf { ch?.id == bannerChannel?.id },
                     options = optionItems(subtitle).filter { (if (it.tag.startsWith("option_recent_")) "option_previous" else it.tag) !in settings.hiddenOptionCards }
+                        .filter { !tvProfile || it.tag !in DockTags.NAVIGATION_OPTIONS }
                         .sortedBy { optionOrder(settings.optionCards, it.tag) },
                     wrap = settings.wrapLists,
+                    title = if (tvProfile) t("Quick options") else null,
                     source = if (settings.showPlaylistAndGroup) listOfNotNull(playlist?.name, ch?.groupName?.let { name -> app.tiviate.ui.groupLabel(name) }).joinToString("  ·  ").ifEmpty { null } else null,
                 )
             }

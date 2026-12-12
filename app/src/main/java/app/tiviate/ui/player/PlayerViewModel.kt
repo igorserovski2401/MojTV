@@ -44,6 +44,10 @@ sealed interface Overlay {
     data class Panel(val categoriesFocused: Boolean) : Overlay
     /** Fullscreen options: info plus a row of picture/sound cards (Down, Menu or long OK). */
     data object Options : Overlay
+    /** TV-05: the main menu (↓ from the picture): one glass bar with the six destinations. */
+    data object Dock : Overlay
+    /** TV-05: the channels watched last (↑ from the picture). */
+    data object Recent : Overlay
     /** A choice list opened from an options card; closing it returns to the options. */
     data class Picker(val kind: PickerKind) : Overlay
 }
@@ -62,6 +66,8 @@ class PlayerViewModel(private val graph: AppGraph) : ViewModel() {
 
     /** The options card used last; the panel reopens with it focused. */
     var lastOptionTag: String = "option_channels"
+    /** The main menu's destination used last: the menu reopens there. */
+    var lastDockTag: String = DockTags.LIVE
     /** The options row's scroll when it last closed: (first visible card, offset). */
     var optionsScroll: Pair<Int, Int>? = null
     private val repo = graph.channels
@@ -185,6 +191,12 @@ class PlayerViewModel(private val graph: AppGraph) : ViewModel() {
     suspend fun earlierChannels(except: Set<Long>): List<ChannelEntity> {
         val pid = _playlist.value?.id ?: return emptyList()
         return repo.list(pid, Category.Recent).filter { it.id !in except }.take(3)
+    }
+
+    /** TV-05 (↑): the channels watched last, newest first, without [except] (the one playing). */
+    suspend fun recentChannels(except: Long?, max: Int = 8): List<ChannelEntity> {
+        val pid = _playlist.value?.id ?: return emptyList()
+        return repo.list(pid, Category.Recent).filter { it.id != except }.take(max)
     }
 
     fun playEarlier(channel: ChannelEntity) {

@@ -576,12 +576,20 @@ private fun RemoteSection() {
         Heading(t("Remote control"))
         ValueRow(
             t("Up / Down while watching"),
-            if (settings.upDownMode == UpDownMode.UP_NEXT_DOWN_OPTIONS) t("Up: next channel · Down: options") else t("Up and Down: change channel"),
+            when (settings.upDownMode) {
+                UpDownMode.UP_RECENT_DOWN_MENU -> t("Up: recent channels · Down: menu")
+                UpDownMode.UP_NEXT_DOWN_OPTIONS -> t("Up: next channel · Down: options")
+                UpDownMode.ZAP -> t("Up and Down: change channel")
+            },
             "setting_updown",
         ) {
             scope.launch {
                 graph.settings.update {
-                    it.copy(upDownMode = if (it.upDownMode == UpDownMode.ZAP) UpDownMode.UP_NEXT_DOWN_OPTIONS else UpDownMode.ZAP)
+                    it.copy(upDownMode = when (it.upDownMode) {
+                        UpDownMode.UP_RECENT_DOWN_MENU -> UpDownMode.UP_NEXT_DOWN_OPTIONS
+                        UpDownMode.UP_NEXT_DOWN_OPTIONS -> UpDownMode.ZAP
+                        UpDownMode.ZAP -> UpDownMode.UP_RECENT_DOWN_MENU
+                    })
                 }
             }
         }

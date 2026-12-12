@@ -83,7 +83,11 @@ enum class GuideHighlight(override val english: String) : Labelled { ON_AIR("On-
 enum class ScoreSpoilers(override val english: String) : Labelled { OFF("Off"), ALL("All games"), FOLLOWED("Teams you follow") }
 
 /** What D-pad Up/Down do while a channel plays fullscreen. */
-enum class UpDownMode { UP_NEXT_DOWN_OPTIONS, ZAP }
+/**
+ * What Up and Down do over the picture. TV-05's standard profile is [UP_RECENT_DOWN_MENU] (↑ the channels watched last,
+ * ↓ the main menu); a stored choice of an earlier version is kept as it was (CH+/CH− always zap).
+ */
+enum class UpDownMode { UP_NEXT_DOWN_OPTIONS, ZAP, UP_RECENT_DOWN_MENU }
 
 /** When playlists (channels and groups) update; "Update now" always works. The guide has its own interval. */
 enum class PlaylistUpdate(override val english: String, val days: Int) : Labelled {
@@ -146,7 +150,7 @@ data class AppSettings(
     val confirmExit: Boolean = true,
     /** Back in the TV guide goes to the playing channel instead of leaving Tiviate (GitHub #63, trmdi). */
     val guideBackToVideo: Boolean = false,
-    val upDownMode: UpDownMode = UpDownMode.UP_NEXT_DOWN_OPTIONS,
+    val upDownMode: UpDownMode = UpDownMode.UP_RECENT_DOWN_MENU,
     /** Left/Right in fullscreen switch to the previous/next channel (instead of groups / TV guide). */
     val leftRightZap: Boolean = false,
     /** Up / CH+ go to the previous channel and Down / CH- to the next (as some remotes and players have it). */
@@ -679,7 +683,7 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         resumeOnPhone = p[RESUME_ON_PHONE] ?: false,
         confirmExit = p[CONFIRM_EXIT] ?: true,
         guideBackToVideo = p[GUIDE_BACK_TO_VIDEO] ?: false,
-        upDownMode = p[UP_DOWN]?.let { runCatching { UpDownMode.valueOf(it) }.getOrNull() } ?: UpDownMode.UP_NEXT_DOWN_OPTIONS,
+        upDownMode = p[UP_DOWN]?.let { runCatching { UpDownMode.valueOf(it) }.getOrNull() } ?: UpDownMode.UP_RECENT_DOWN_MENU,
         leftRightZap = p[LEFT_RIGHT_ZAP] ?: false,
         invertChannelKeys = p[INVERT_CHANNEL_KEYS] ?: false,
         okOpensChannelList = p[OK_OPENS_LIST] ?: true,

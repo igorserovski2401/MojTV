@@ -50,6 +50,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.ui.text.TextStyle
@@ -273,8 +274,9 @@ fun ChannelPanel(
                 // MojTv: a floating glass sheet, clear of the screen's edges, rising into place.
                 .padding(start = 14.dp, top = 14.dp, bottom = 14.dp)
                 .glassEnter(rise = 10.dp)
-                .background(Tokens.Background.copy(alpha = 0.96f), Tokens.SmallShape)
-                .padding(top = 22.dp, start = 14.dp, end = 10.dp)
+                // TV-05: smoke glass over the picture (strong enough for the text), not an opaque block.
+                .glass(androidx.compose.foundation.shape.RoundedCornerShape(26.dp), strong = true)
+                .padding(top = 22.dp, start = 12.dp, end = 12.dp)
                 .testTag("channel_panel"),
         ) {
             // GitHub #79: a car screen gets this layout without a remote; tapping the group's name opens the groups, as Left does.
@@ -286,7 +288,7 @@ fun ChannelPanel(
                 if (app.tiviate.ui.LocalFormFactor.current != app.tiviate.ui.FormFactor.TV) {
                     androidx.tv.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = t("Groups"), tint = Tokens.Cyan, modifier = Modifier.padding(end = 8.dp).size(24.dp))
                 }
-                Text(categoryLabel(category), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold))
+                Text(categoryLabel(category), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold))
             }
             if (channels.itemCount == 0) {
                 Text(
@@ -402,12 +404,13 @@ private fun ProgrammeColumn(
     androidx.activity.compose.BackHandler { onLeft() }
     Column(
         Modifier.fillMaxWidth(0.40f).fillMaxHeight().padding(start = 8.dp, top = 14.dp, bottom = 14.dp)
-            .glassEnter(rise = 10.dp).background(Tokens.Surface.copy(alpha = 0.97f), Tokens.SmallShape)
+            .glassEnter(rise = 10.dp).glass(androidx.compose.foundation.shape.RoundedCornerShape(26.dp), strong = true)
             .padding(top = 22.dp, start = 8.dp, end = 10.dp, bottom = 12.dp)
             .testTag("channel_programmes"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
+        Text(t("Programme"), maxLines = 1, modifier = Modifier.padding(start = 8.dp), style = TextStyle(color = Tokens.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold))
+        Text(channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
         if (list.isEmpty()) {
             val empty = remember { FocusRequester() }
             LaunchedEffect(empty) { focusSoon(empty) }
@@ -487,17 +490,16 @@ internal fun ChannelRow(
     var highlighted by remember { mutableStateOf(false) }
     FocusSurface(
         onClick = onClick, onLongClick = onLongClick,
-        modifier = modifier.fillMaxWidth().height(52.dp).onFocusChanged { highlighted = it.isFocused },
+        modifier = modifier.fillMaxWidth().height(56.dp).onFocusChanged { highlighted = it.isFocused },
         container = androidx.compose.ui.graphics.Color.Transparent, scale = 1f, plainFocus = true,
     ) {
         if (channel == null) return@FocusSurface
         Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            if (isPlaying) Text("▶", style = TextStyle(color = Tokens.Live, fontSize = Tokens.CaptionSize))
             if (showNumber) {
                 Text("${number ?: channel.number}", modifier = Modifier.width(32.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
             }
             if (onLogoClick == null) {
-                ChannelLogo(channel, 36.dp)
+                ChannelLogo(channel, 40.dp)
             } else {
                 androidx.compose.foundation.layout.Box(
                     Modifier.clickable(onClickLabel = t("Programmes"), role = androidx.compose.ui.semantics.Role.Button, onClick = onLogoClick)
@@ -514,6 +516,8 @@ internal fun ChannelRow(
                         style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.Medium),
                     )
                     ArchiveMark(channel)
+                    // TV-05: the playing channel carries the live dot at the row's end (focus and playing stay distinct).
+                    if (isPlaying) androidx.compose.foundation.layout.Box(Modifier.size(8.dp).background(Tokens.Live, androidx.compose.foundation.shape.CircleShape).testTag("channel_playing_dot"))
                 }
                 val p = info?.now
                 if (p != null) {

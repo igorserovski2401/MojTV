@@ -33,36 +33,40 @@ import androidx.compose.ui.unit.dp
  *  - one entrance: rise 18 dp, scale 0.97 → 1, fade in ([glassEnter]); exits are quicker than entrances.
  */
 object Glass {
-    /** The body under the light: MojTv's deep violet, see-through so the picture stays alive behind it. */
-    val Tint: Color get() = Color(0xFF120C20).copy(alpha = 0.66f * (1f - ThemeState.transparency / 100f))
-    val TintStrong: Color get() = Color(0xFF120C20).copy(alpha = 0.84f * (1f - ThemeState.transparency / 100f))
+    /** TV-05 smoke glass: a neutral dark body (no colour cast on the picture), see-through so the picture stays alive. */
+    val Tint: Color get() = Color(0xFF15171E).copy(alpha = 0.58f * (1f - ThemeState.transparency / 100f))
+    val TintStrong: Color get() = Color(0xFF111319).copy(alpha = 0.86f * (1f - ThemeState.transparency / 100f))
 
-    /** Light falling on the glass from above. */
-    val Fill: Brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f)))
+    /** Light falling on the glass from above, fading out towards the bottom. */
+    val Fill: Brush = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.13f), 0.55f to Color.White.copy(alpha = 0.04f), 1f to Color.White.copy(alpha = 0.02f))
 
-    /** The rim: bright where the light hits (top left), almost gone in the middle, a glint at the bottom right. */
-    val Rim: Brush = Brush.linearGradient(
-        0f to Color.White.copy(alpha = 0.55f),
-        0.42f to Color.White.copy(alpha = 0.06f),
-        1f to Color.White.copy(alpha = 0.24f),
+    /** The rim: an asymmetric bright edge at the top (where the light hits), almost gone at the sides and bottom. */
+    val Rim: Brush = Brush.verticalGradient(
+        0f to Color.White.copy(alpha = 0.50f),
+        0.14f to Color.White.copy(alpha = 0.14f),
+        1f to Color.White.copy(alpha = 0.06f),
     )
 
-    /** A focused card's rim: white light running into the accent colour. */
-    val FocusRim: Brush get() = Brush.linearGradient(
-        0f to Color.White.copy(alpha = 0.95f),
-        0.5f to Tokens.Cyan.copy(alpha = 0.9f),
-        1f to Color.White.copy(alpha = 0.45f),
-    )
+    /** A focused card's rim: the lens's white edge (the focus reads without any colour). */
+    val FocusRim: Brush get() = LensRim
 
     /** Hairline rim for cards at rest. */
-    val RestRim: Brush = Brush.linearGradient(
-        0f to Color.White.copy(alpha = 0.18f),
-        0.5f to Color.White.copy(alpha = 0.04f),
-        1f to Color.White.copy(alpha = 0.10f),
+    val RestRim: Brush = Brush.verticalGradient(
+        0f to Color.White.copy(alpha = 0.16f),
+        1f to Color.White.copy(alpha = 0.04f),
+    )
+
+    /** The focus lens: a brighter, clearer piece of glass that slides to the focused item (see TvDock and Focus). */
+    val LensBody: Color = Color.White.copy(alpha = 0.17f)
+    val LensFill: Brush = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.22f), 0.5f to Color.White.copy(alpha = 0.08f), 1f to Color.White.copy(alpha = 0.12f))
+    val LensRim: Brush = Brush.verticalGradient(
+        0f to Color.White.copy(alpha = 0.95f),
+        0.35f to Color.White.copy(alpha = 0.35f),
+        1f to Color.White.copy(alpha = 0.55f),
     )
 
     /** A focused card's body: the glass lit from inside. */
-    val FocusFill: Color = Color.White.copy(alpha = 0.18f)
+    val FocusFill: Color = LensBody
 
     val SheetShape = RoundedCornerShape(28.dp)
     val CardShape = RoundedCornerShape(18.dp)
@@ -74,6 +78,9 @@ object Glass {
 
     /** The signature spring: settles in about 300 ms, no visible bounce (glass is rigid, not rubber). */
     fun <T> spring(): FiniteAnimationSpec<T> = androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 380f)
+
+    /** The lens gliding to the focus: settles in about 200 ms with a slight give (TV-05: 180–240 ms). */
+    fun <T> lens(): FiniteAnimationSpec<T> = androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 900f)
 
     /** For things that follow the remote (the scrub lens, the dock): quicker, still without bounce. */
     fun <T> follow(): FiniteAnimationSpec<T> = androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow * 2.2f)
@@ -118,3 +125,10 @@ fun sweepBrush(progress: Float, width: Float, height: Float): Brush {
         end = Offset(x + band, height),
     )
 }
+
+/** The focus lens drawn on its own (the dock's sliding lens, a focused row): clear bright glass with a white top edge. */
+fun Modifier.glassLens(shape: Shape = Glass.ChipShape): Modifier =
+    this
+        .background(Glass.LensBody, shape)
+        .background(Glass.LensFill, shape)
+        .border(1.dp, Glass.LensRim, shape)
