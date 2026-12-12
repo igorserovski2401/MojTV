@@ -1,0 +1,7 @@
+tests=600 failures=6 errors=0 skipped=2
+app.tiviate.data.backup.BackupTest.everythingTheViewerSetUpComesBackOnAnEmptyTv: org.junit.ComparisonFailure: expected:<[Tiviate]> but was:<[MojTv]>
+app.tiviate.player.PlayerControllerTest.withNothingUsableLeftTheErrorCardSaysWhatWasTried: java.lang.AssertionError: expected:<CHANNEL_UNAVAILABLE> but was:<null>
+app.tiviate.player.PlayerControllerTest.aRememberedCopyPlaysAtOnceAndTryAgainStartsFromTheOwnLink: org.junit.ComparisonFailure: no second wait for the dead link expected:<http://127.0.0.1:9/[copy]> but was:<http://127.0.0.1:9/[own]>
+app.tiviate.player.PlayerControllerTest.aChannelThatGivesUpPlaysFromAnotherPlaylistAndKeepsItsPlace: org.junit.ComparisonFailure: expected:<http://127.0.0.1:9/[copy]> but was:<http://127.0.0.1:9/[own]>
+app.tiviate.data.SettingsTest.leftRightZapIsOffAndTheGuideOnByDefault: java.lang.AssertionError
+app.tiviate.player.Media3EngineTest.aLinkOfAKindTiviateCantPlayShowsTheErrorInsteadOfCrashing: java.lang.AssertionError: expected:<UNSUPPORTED_FORMAT> but was:<null>
