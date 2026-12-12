@@ -90,10 +90,11 @@ class SettingsTest {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val store = SettingsStore.forFile(File(context.filesDir, "settings-lr-${System.nanoTime()}.preferences_pb"))
         val d = store.settings.first()
-        assertTrue(!d.leftRightZap && d.guideScreen && !d.leftToArchive && !d.invertChannelKeys && !d.okOpensChannelList)
-        store.update { it.copy(leftRightZap = true, guideScreen = false, leftToArchive = true, invertChannelKeys = true, okOpensChannelList = true) }
+        // MojTv: OK opens the channel list by default (TV-01); the rest as in Tiviate.
+        assertTrue(!d.leftRightZap && d.guideScreen && !d.leftToArchive && !d.invertChannelKeys && d.okOpensChannelList)
+        store.update { it.copy(leftRightZap = true, guideScreen = false, leftToArchive = true, invertChannelKeys = true, okOpensChannelList = false) }
         val s = store.settings.first()
-        assertTrue(s.leftRightZap && !s.guideScreen && s.leftToArchive && s.invertChannelKeys && s.okOpensChannelList)
+        assertTrue(s.leftRightZap && !s.guideScreen && s.leftToArchive && s.invertChannelKeys && !s.okOpensChannelList)
     }
 
     @Test

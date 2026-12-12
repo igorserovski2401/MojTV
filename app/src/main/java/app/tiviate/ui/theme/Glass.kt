@@ -34,8 +34,8 @@ import androidx.compose.ui.unit.dp
  */
 object Glass {
     /** TV-05 smoke glass: a neutral dark body (no colour cast on the picture), see-through so the picture stays alive. */
-    val Tint: Color get() = Color(0xFF15171E).copy(alpha = 0.58f * (1f - ThemeState.transparency / 100f))
-    val TintStrong: Color get() = Color(0xFF111319).copy(alpha = 0.86f * (1f - ThemeState.transparency / 100f))
+    val Tint: Color get() = Color(0xFF15171E).copy(alpha = 0.70f * (1f - ThemeState.transparency / 100f))
+    val TintStrong: Color get() = Color(0xFF111319).copy(alpha = 0.92f * (1f - ThemeState.transparency / 100f))
 
     /** Light falling on the glass from above, fading out towards the bottom. */
     val Fill: Brush = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.13f), 0.55f to Color.White.copy(alpha = 0.04f), 1f to Color.White.copy(alpha = 0.02f))

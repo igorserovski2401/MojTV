@@ -69,10 +69,12 @@ class Tv05Screenshots {
         // 1 Start / welcome, before any provider.
         scenario = ActivityScenario.launch(MainActivity::class.java)
         rule.waitUntil(10_000) { rule.onAllNodesWithTagExists("welcome_screen") }
+        Thread.sleep(2_500) // the screen fades in
         shot("01-start")
         // 2 Add a provider: the first type (Xtream) with its phone set-up beside the form.
         Remote.ok()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("add_playlist_screen") }
+        Thread.sleep(2_000)
         shot("02-anbieter")
         scenario?.close()
 
@@ -111,8 +113,12 @@ class Tv05Screenshots {
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("channel_programmes") }
         Thread.sleep(800)
         shot("06b-senderliste-programm")
+        // Back closes one layer at a time: the programmes, then the list.
         Remote.back()
-        Remote.back()
+        rule.waitUntil(3_000) { !rule.onAllNodesWithTagExists("channel_programmes") }
+        log.append("after 1 back: panel=").append(rule.onAllNodesWithTagExists("channel_panel")).append('\n')
+        repeat(2) { if (rule.onAllNodesWithTagExists("channel_panel")) { Remote.back(); Thread.sleep(600); rule.waitForIdle() } }
+        log.append("after more backs: panel=").append(rule.onAllNodesWithTagExists("channel_panel")).append('\n')
         rule.waitUntil(3_000) { !rule.onAllNodesWithTagExists("channel_panel") }
 
         // CH+: the zap banner.

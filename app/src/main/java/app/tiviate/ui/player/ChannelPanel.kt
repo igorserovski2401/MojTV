@@ -449,10 +449,12 @@ private fun ProgrammeColumn(
                 ) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(formatTime(p.startMs), style = TextStyle(color = if (onNow) Tokens.Cyan else Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
+                            // TV-05: the programme on now carries the live dot; its words stay white (readable on the lens too).
+                            if (onNow) androidx.compose.foundation.layout.Box(Modifier.size(7.dp).background(Tokens.Live, androidx.compose.foundation.shape.CircleShape))
+                            Text(formatTime(p.startMs), style = TextStyle(color = if (onNow) Tokens.Text else Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
                             Text(
                                 p.title, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                style = TextStyle(color = when { onNow -> Tokens.Cyan; aired && !canPlay -> Tokens.TextSecondary; else -> Tokens.Text }, fontSize = Tokens.BodySize, fontWeight = if (onNow) FontWeight.SemiBold else FontWeight.Normal),
+                                style = TextStyle(color = when { aired && !canPlay -> Tokens.TextSecondary; else -> Tokens.Text }, fontSize = Tokens.BodySize, fontWeight = if (onNow) FontWeight.SemiBold else FontWeight.Normal),
                             )
                             if (p.isNew) app.tiviate.ui.components.NewBadge()
                             // The archive has it: OK plays it.
