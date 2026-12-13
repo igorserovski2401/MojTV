@@ -329,12 +329,17 @@ fun PlayerScreen() {
         DockItem(DockTags.SETTINGS, t("Settings"), DockTags.icon(DockTags.SETTINGS)) { vm.lastDockTag = DockTags.SETTINGS; vm.close(); nav.push(Screen.Settings) },
     )
     var coachShown by remember { mutableStateOf(false) }
-    // Keyed on the picture being there, not on coachSeen: saving "seen" must not restart (and so cancel) the timer.
+    // Showing and hiding are two effects: whatever restarts the first (a settings save, a re-tune), the hint still
+    // goes away after nine seconds.
     LaunchedEffect(tvProfile, current != null) {
         if (!graph.settings.latest.coachSeen && tvProfile && current != null) {
             kotlinx.coroutines.delay(1_500)
             coachShown = true
             graph.settings.update { it.copy(coachSeen = true) }
+        }
+    }
+    LaunchedEffect(coachShown) {
+        if (coachShown) {
             kotlinx.coroutines.delay(9_000)
             coachShown = false
         }
