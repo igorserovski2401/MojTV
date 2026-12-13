@@ -1,0 +1,6 @@
+c73ee46b60b447a6e2d5edba2c9f4ab81d5cae0f14253cc2c20f04811f7d4d75  app/build/outputs/apk/debug/app-debug.apk
+total 36584
+drwxr-xr-x 2 runner runner     4096 Dec 13 08:58 .
+drwxr-xr-x 4 runner runner     4096 Dec 13 08:58 ..
+-rw-r--r-- 1 runner runner 37446954 Dec 13 08:58 app-debug.apk
+-rw-r--r-- 1 runner runner      414 Dec 13 08:58 output-metadata.json
