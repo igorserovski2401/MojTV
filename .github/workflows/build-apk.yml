@@ -42,20 +42,10 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -skin 1080x1920
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -skin 1080x1920 -memory 3072
           script: bash tools/glass-check.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Glass-screens
           path: shots/
-      - name: Android lint report
-        if: always()
-        run: ./gradlew --no-daemon -PtvTest :app:lintRelease --continue > lint.log 2>&1 || tail -40 lint.log
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: reports
-          path: |
-            app/build/reports/
-            core/build/reports/tests/

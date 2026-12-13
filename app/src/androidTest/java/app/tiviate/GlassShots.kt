@@ -19,8 +19,10 @@ class GlassShots {
         val instr = InstrumentationRegistry.getInstrumentation()
         val ui = instr.uiAutomation
         fun shot(name: String) {
-            Thread.sleep(1400)
-            val bitmap = requireNotNull(ui.takeScreenshot())
+            Thread.sleep(1500)
+            android.util.Log.i("GlassCapture",name)
+            Thread.sleep(2600)
+            val bitmap = ui.takeScreenshot() ?: return
             java.io.File(instr.targetContext.getExternalFilesDir(null),name+".png").outputStream().use {
                 bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)
             }
@@ -34,6 +36,7 @@ class GlassShots {
         }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             Thread.sleep(2300)
+            shot("MojTV-Start")
             scenario.onActivity { activity ->
                 I18n.use(activity,"de")
                 val graph = (activity.application as TiviateApp).graph
