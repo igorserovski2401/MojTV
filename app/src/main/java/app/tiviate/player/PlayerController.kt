@@ -191,6 +191,7 @@ class PlayerController(
     private fun playOwn(channel: ChannelEntity, playlistUserAgent: String?) {
         _playingFrom.value = null
         markTried(channel.streamUrl)
+        engine.nextLiveChannel(channel)
         engine.play(
             channel.streamUrl, headers(channel), userAgent(channel, playlistUserAgent), channel.stableKey,
             drm = DrmSupport.of(channel), manifestMime = DrmSupport.mime(channel.manifestType),
@@ -205,6 +206,7 @@ class PlayerController(
         _playingFrom.value = copy
         markTried(c.streamUrl)
         copies++
+        engine.nextLiveChannel(c)
         engine.play(
             c.streamUrl, headers(c), userAgent(c, copy.playlist.userAgent), "${c.playlistId}:${c.stableKey}",
             drm = DrmSupport.of(c), manifestMime = DrmSupport.mime(c.manifestType), quick = true,
@@ -216,6 +218,7 @@ class PlayerController(
         _playingFrom.value = null
         markTried(url)
         app.tiviate.data.EventLog.note("Player", "Trying the playlist's backup address ${runCatching { java.net.URI(url).host }.getOrNull()}")
+        engine.nextLiveChannel(own)
         engine.play(url, headers(own), userAgent(own, lastUserAgent), own.stableKey, drm = DrmSupport.of(own), manifestMime = DrmSupport.mime(own.manifestType), quick = true)
     }
 

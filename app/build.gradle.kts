@@ -16,12 +16,12 @@ android {
     // (com.amitdevstudio.couchwave, kept from its first name, Couchwave TV), targeting Android 16 as new Play apps must.
     val play = project.hasProperty("play")
     defaultConfig {
-        applicationId = if (play) "com.amitdevstudio.couchwave" else if (project.hasProperty("tvTest")) "de.serovski.mojtv.tvtest" else "de.serovski.mojtv"
+        applicationId = if (play) "com.amitdevstudio.couchwave" else if (project.hasProperty("tvTest")) "de.serovski.mojtv.radiotest" else "de.serovski.mojtv"
         minSdk = 24
         targetSdk = if (play) 36 else 35
-        versionCode = if (play) 49 else 53
-        versionName = if (play) "1.2.3" else "0.9.4-TV05d"
-        resValue("string", "app_name", if (play) "TVphile" else if (project.hasProperty("tvTest")) "MojTV Test" else "MojTv")
+        versionCode = if (play) 49 else 54
+        versionName = if (play) "1.2.3" else "0.9.4-Radio1"
+        resValue("string", "app_name", if (play) "TVphile" else if (project.hasProperty("tvTest")) "MojTV Radio Test" else "MojTv")
         testInstrumentationRunner = "app.tiviate.TiviateTestRunner"
         // Each instrumented test runs in a fresh process with cleared app data.
         testInstrumentationRunnerArguments["clearPackageData"] = "true"

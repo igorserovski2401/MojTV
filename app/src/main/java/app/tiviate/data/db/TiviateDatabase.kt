@@ -32,6 +32,7 @@ abstract class TiviateDatabase : RoomDatabase() {
             Room.databaseBuilder(context, TiviateDatabase::class.java, "tiviate.db")
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                 .addMigrations(*Migrations.ALL)
+                .addCallback(RadioCache)
                 // Only a downgrade (older app over newer data) may start fresh; upgrades always migrate.
                 .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                 .build()

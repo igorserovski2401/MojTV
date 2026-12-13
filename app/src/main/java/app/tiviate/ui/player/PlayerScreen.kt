@@ -179,7 +179,7 @@ fun PlayerScreen() {
     } == true
     // "Close the channel list and options after N s": an idle panel closes by itself.
     LaunchedEffect(overlay, settings.panelTimeoutSec, lastInputAt, playback.isPaused, audioOnly, category) {
-        val seconds = if (audioOnly && category == Category.Radio && overlay is Overlay.Panel) 30 else settings.panelTimeoutSec
+        val seconds = if (category == Category.Radio && overlay is Overlay.Panel) 0 else settings.panelTimeoutSec
         if (seconds > 0 && (overlay is Overlay.Panel || overlay == Overlay.Options || overlay == Overlay.Dock || overlay == Overlay.Recent)) {
             delay(seconds * 1_000L)
             vm.close()
@@ -800,6 +800,21 @@ fun PlayerScreen() {
                 }
             }
             is Overlay.Panel -> {
+                val radioPid = playlist?.id
+                if (radioPid != null && category == Category.Radio && !o.categoriesFocused && !settings.favoritesOnly && tvProfile) {
+                    app.tiviate.ui.components.RadioList(
+                        graph, radioPid, favorites, current,
+                        tune = { ch ->
+                            when {
+                                ch.id == current?.id -> vm.close()
+                                settings.alwaysExternalPlayer -> if (!ExternalPlayer.open(context, ch.streamUrl, ch.name)) vm.showToast(t("No other video player is installed"))
+                                else -> { vm.tune(ch); if (!settings.stayOnList) vm.close() }
+                            }
+                        },
+                        favorite = vm::toggleFavorite,
+                        menu = { vm.open(Overlay.Panel(categoriesFocused = true)) }
+                    )
+                } else {
                 val items = vm.channels.collectAsLazyPagingItems()
                 ChannelPanel(
                     channels = items,
@@ -897,6 +912,7 @@ fun PlayerScreen() {
                         }
                     },
                 )
+                }
             }
             Overlay.Dock -> {
                 val ch = current

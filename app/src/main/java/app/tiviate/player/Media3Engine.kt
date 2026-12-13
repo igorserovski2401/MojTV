@@ -323,6 +323,36 @@ class Media3Engine(
     }
 
     // Declared after the listener/runnables above: Kotlin initialises properties in order.
+    private var nextRadio = false
+    private var radioMode = false
+    private var radioSequence = 0L
+    private var pendingAudioMs: Long? = null
+
+    internal fun nextLiveChannel(c: app.tiviate.data.db.ChannelEntity) {
+        val n = c.name.lowercase()
+        val path = c.streamUrl.substringBefore('?').lowercase()
+        nextRadio = c.radio || c.groupName.orEmpty().contains("radio", true) ||
+            c.groupName.orEmpty().contains("радио", true) || n.startsWith("radio ") ||
+            n.startsWith("радио ") || n.endsWith(" radio") || n.endsWith(" fm") ||
+            listOf(".mp3", ".aac", ".ogg", ".flac").any { path.endsWith(it) }
+    }
+
+    private fun switchRadioMode() {
+        val target = nextRadio
+        nextRadio = false
+        radioSequence++
+        pendingAudioMs = if (target) android.os.SystemClock.elapsedRealtime() else null
+        if (radioMode == target) return
+        radioMode = target
+        liveBuffer?.clear()
+        bufferedLink = null
+        bufferedLocal = null
+        player.removeListener(listener)
+        player.release()
+        player = buildPlayer(settings)
+        boundView?.player = player
+    }
+
     var player: ExoPlayer = buildPlayer(settings)
         private set
 
@@ -339,7 +369,8 @@ class Media3Engine(
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverrides()
             .setPreferredAudioLanguages(*listOfNotNull(s.preferredAudioLanguage).toTypedArray())
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !s.subtitlesForAll)
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, radioMode)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, radioMode || !s.subtitlesForAll)
             .setPreferredTextLanguages(*listOfNotNull(s.preferredTextLanguage.takeIf { s.subtitlesForAll }).toTypedArray())
             .setSelectUndeterminedTextLanguage(s.subtitlesForAll)
             // Highest quality by default; "automatic" lets the stream drop to a lower one on a slow connection.
@@ -377,7 +408,8 @@ class Media3Engine(
 
         val preset = if (s.hdProfile) app.tiviate.data.BufferPreset.SMALL else s.bufferPreset
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(preset.minMs, preset.maxMs, preset.startMs, preset.restartMs)
+            .apply { if (radioMode) setBufferDurationsMs(3000, 12000, 400, 1200)
+                else setBufferDurationsMs(preset.minMs, preset.maxMs, preset.startMs, preset.restartMs) }
             .apply { if (s.hdProfile) setTargetBufferBytes(24 * 1024 * 1024) }
             .setPrioritizeTimeOverSizeThresholds(!s.hdProfile)
             .build()
@@ -403,6 +435,20 @@ class Media3Engine(
                 }
                 playWhenReady = true
                 addListener(listener)
+                if (radioMode) addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+                    override fun onAudioPositionAdvancing(
+                        eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                        playoutStartSystemTimeMs: Long
+                    ) {
+                        val start = pendingAudioMs ?: return
+                        val timeline = eventTime.timeline
+                        if (eventTime.windowIndex !in 0 until timeline.windowCount) return
+                        val item = timeline.getWindow(eventTime.windowIndex, androidx.media3.common.Timeline.Window()).mediaItem
+                        if (item.mediaId != "moj-radio-$radioSequence") return
+                        pendingAudioMs = null
+                        android.util.Log.i("MojRadio", "request_to_audio_ms=" + (android.os.SystemClock.elapsedRealtime() - start))
+                    }
+                })
             }
     }
 
@@ -446,6 +492,7 @@ class Media3Engine(
         alternatives: List<String>, subtitle: ExternalSubtitle?, quick: Boolean,
     ) {
         main.removeCallbacks(retryRunnable)
+        switchRadioMode()
         audioOnly.value = false
         radioTitle.value = ""
         radioArtist.value = ""
@@ -500,8 +547,9 @@ class Media3Engine(
                 .withAdditionalHeaders(app.tiviate.data.stalker.StalkerLinks.headers(spec.uri.toString()))
         }
         // Rewind live TV: an ordinary live link plays from the buffer once it has a few seconds (else as usual).
-        val local = if (bufferable(r)) bufferedLocal?.takeIf { bufferedLink == r.url && liveBuffer?.alive == true } ?: run { startBuffer(r); return } else null
+        val local = if (!radioMode && bufferable(r)) bufferedLocal?.takeIf { bufferedLink == r.url && liveBuffer?.alive == true } ?: run { startBuffer(r); return } else null
         val item = MediaItem.Builder()
+            .apply { if (radioMode) setMediaId("moj-radio-$radioSequence") }
             .setUri(local ?: r.url)
             .setMimeType(if (local != null) androidx.media3.common.MimeTypes.APPLICATION_M3U8 else r.forcedMime ?: r.manifestMime ?: StreamType.mimeFromUrl(r.url))
             .setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f).build())
@@ -814,6 +862,7 @@ class Media3Engine(
         // Callers may arrive from a background coroutine (e.g. after a playlist sync): the player only runs on its own thread.
         if (Looper.myLooper() != player.applicationLooper) { main.post { stop() }; return }
         main.removeCallbacks(retryRunnable)
+        pendingAudioMs = null
         request = null
         pausedAtMs = null
         handingOver = false

@@ -37,11 +37,8 @@ object ChannelQuery {
             // imd-tv idea (0.7.4): every channel with an archive (a type, a link or days of catch-up).
             Category.Radio -> Parts(
                 fromFor(sort),
-                "c.playlistId = ? AND $visible AND (" +
-                    "c.radio = 1 OR c.groupName LIKE '%radio%' OR c.groupName LIKE '%РАДИО%' OR c.groupName LIKE '%Радио%' OR c.groupName LIKE '%радио%' OR " +
-                    "c.name LIKE 'radio %' OR c.name LIKE '% radio' OR c.name LIKE '% FM' OR c.name LIKE 'Радио %' OR c.name LIKE 'РАДИО %' OR " +
-                    "c.streamUrl LIKE '%.mp3' OR c.streamUrl LIKE '%.aac' OR c.streamUrl LIKE '%.ogg')",
-                orderFor(sort), listOf(playlistId),
+                "c.playlistId = ? AND $visible AND c.id IN (SELECT channelId FROM moj_radio_v1 WHERE pid = ?)",
+                orderFor(sort), listOf(playlistId, playlistId),
             )
             Category.CatchUp -> Parts(
                 fromFor(sort), "c.playlistId = ? AND $visible AND (c.catchupType IS NOT NULL OR c.catchupSource IS NOT NULL OR COALESCE(c.catchupDays, 0) > 0)",
