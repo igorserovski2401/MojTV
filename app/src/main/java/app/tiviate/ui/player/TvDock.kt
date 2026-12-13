@@ -94,6 +94,8 @@ fun RemoteCoach(mode: app.tiviate.data.UpDownMode, backToPrevious: Boolean) {
         } else add("▲ ▼" to t("Change channel"))
         add("OK" to t("Channel list"))
         if (mode == app.tiviate.data.UpDownMode.TV_ZAP) add(t("Hold OK") to t("Menu and options"))
+        // TV-05c: the way in that needs no long press (TiviMate's): OK, then Left twice.
+        if (mode == app.tiviate.data.UpDownMode.TV_ZAP) add("OK ◀ ◀" to t("Main menu"))
         add("◀ ▶" to t("Rewind and forward"))
         if (backToPrevious) add(t("Back") to t("Previous channel"))
     }

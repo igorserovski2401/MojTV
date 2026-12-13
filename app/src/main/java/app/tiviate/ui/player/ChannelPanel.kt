@@ -180,6 +180,8 @@ fun ChannelPanel(
     onOpenRail: () -> Unit,
     onCloseRail: () -> Unit,
     onBrowse: (Category) -> Unit = {},
+    /** TV-05c: Left past the groups opens the main menu (TiviMate's way in); null: no menu there. */
+    onMenu: (() -> Unit)? = null,
     /** Raised by one when the channel menu closes: the row highlighted last (the one held) gets the focus back. */
     refocus: Int = 0,
     /** "Loop lists": a single Down on the last row goes to the first, Up on the first to the last. */
@@ -266,7 +268,7 @@ fun ChannelPanel(
     }
 
     Row(Modifier.fillMaxSize()) {
-        if (categoriesFocused) CategoriesRail(railEntries, category, onRail, onCloseRail, onBrowse, onGroupMenu)
+        if (categoriesFocused) CategoriesRail(railEntries, category, onRail, onCloseRail, onBrowse, onGroupMenu, onMenu)
         Column(
             Modifier
                 .then(if (programmes) Modifier.fillMaxWidth(0.30f) else Modifier.width(400.dp))
@@ -607,8 +609,11 @@ internal fun rememberSettledBrowse(onBrowse: (Category) -> Unit): SettledBrowse 
 private fun CategoriesRail(
     entries: List<RailEntry>, selected: Category, onRail: (RailEntry) -> Unit, onClose: () -> Unit, onBrowse: (Category) -> Unit,
     onHold: (Category) -> Unit,
+    onMenu: (() -> Unit)? = null,
 ) {
     val counts = groupCountsShown()
+    // TV-05c: once at the playlists (or with none), Left goes on into the main menu.
+    var atPlaylists by remember { androidx.compose.runtime.mutableStateOf(false) }
     // Playlists as sections ([railTree]): OK on the open one closes it, and opens it again.
     val tree = entries.any { it is RailEntry.Header }
     var open by remember { androidx.compose.runtime.mutableStateOf(true) }
@@ -644,10 +649,12 @@ private fun CategoriesRail(
                     e.type != KeyEventType.KeyDown -> false
                     e.key == Key.DirectionRight -> { browse.flush(); onClose(); true }
                     // A fresh press only: the held Left that opened the rail mustn't run on into the playlists.
-                    e.key == Key.DirectionLeft && playlistsAt >= 0 && e.nativeKeyEvent.repeatCount == 0 -> {
+                    e.key == Key.DirectionLeft && playlistsAt >= 0 && !atPlaylists && e.nativeKeyEvent.repeatCount == 0 -> {
+                        atPlaylists = true
                         scope.launch { state.scrollToItem(playlistsAt); focusSoon(playlistFocus) }
                         true
                     }
+                    e.key == Key.DirectionLeft && onMenu != null && e.nativeKeyEvent.repeatCount == 0 -> { browse.flush(); onMenu(); true }
                     else -> false
                 }
             },
@@ -689,6 +696,12 @@ private fun CategoriesRail(
                     count?.let { Text("$it", style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize), modifier = Modifier.testTag("group_count")) }
                 }
             }
+        }
+        if (onMenu != null) item {
+            Text(
+                "◀  " + t("Menu"), modifier = Modifier.padding(start = 12.dp, top = 10.dp).testTag("rail_menu_hint"),
+                style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize),
+            )
         }
         item { Spacer(Modifier.height(40.dp)) }
     }

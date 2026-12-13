@@ -526,7 +526,8 @@ fun PlayerScreen() {
                 }
                 return true
             }
-            AndroidKeyEvent.KEYCODE_MENU, AndroidKeyEvent.KEYCODE_SETTINGS -> { if (down) vm.open(Overlay.Options); return true }
+            // TV-05c: the Menu key opens the main menu on the TV profile (its ↓ still leads to the quick options).
+            AndroidKeyEvent.KEYCODE_MENU, AndroidKeyEvent.KEYCODE_SETTINGS -> { if (down) { if (tvProfile) vm.open(Overlay.Dock) else vm.open(Overlay.Options) }; return true }
             AndroidKeyEvent.KEYCODE_INFO -> { if (down) vm.showInfo(); return true }
             AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, AndroidKeyEvent.KEYCODE_MEDIA_PLAY, AndroidKeyEvent.KEYCODE_MEDIA_PAUSE -> {
                 if (down) {
@@ -852,6 +853,7 @@ fun PlayerScreen() {
                         }
                     },
                     onOpenRail = { vm.open(Overlay.Panel(categoriesFocused = true)) },
+                    onMenu = if (tvProfile) ({ vm.open(Overlay.Dock) }) else null,
                     onCloseRail = {
                         // Right straight after moving to a group: show that group (the debounce hadn't fired yet).
                         val c = browsing

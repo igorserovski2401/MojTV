@@ -1,11 +1,12 @@
 {
+"Main menu": "Glavni izbornik",
 "Rewinding is off (Settings › Playback).": "Premotavanje je isključeno (Postavke › Reprodukcija).",
 "This channel is protected (DRM): it can't be rewound.": "Ovaj je program zaštićen (DRM) i ne može se premotati.",
 "This channel is a DASH stream: it can't be rewound.": "Ovaj je program DASH stream i ne može se premotati.",
 "This kind of stream can't be rewound.": "Ova se vrsta streama ne može premotati.",
 "Not enough free storage for rewinding (300 MB needed). Free up space on this device.": "Premalo slobodnog prostora za premotavanje (potrebno 300 MB). Oslobodite prostor na uređaju.",
 "This channel's stream can't be recorded for rewinding (encrypted or with separate sound).": "Stream ovog programa ne može se snimati za premotavanje (šifriran ili s odvojenim zvukom).",
-"The channel's stream didn't start in time for rewinding. Switch the channel again to retry.": "Stream se nije pokrenuo na vrijeme za premotavanje. Ponovno odaberite program za novi pokušaj.",
+"The channel's stream didn't start in time for rewinding. It is tried again in 10 minutes.": "Stream se nije pokrenuo na vrijeme za premotavanje. Novi pokušaj za 10 minuta.",
 "Rewinding is getting ready: try again in a few seconds.": "Premotavanje se priprema: pokušajte ponovno za nekoliko sekundi.",
 "Too little recorded yet: try again in a few seconds.": "Još je premalo snimljeno: pokušajte ponovno za nekoliko sekundi.",
 "Up and Down: change channel · Long OK: menu": "Gore/Dolje: promjena kanala · Držite OK: izbornik",

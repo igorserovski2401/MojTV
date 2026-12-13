@@ -98,9 +98,16 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
     private suspend fun fill(url: String, userAgent: String, headers: Map<String, String>, onAdded: () -> Unit) {
         val first = get(url, userAgent, headers)
         val source = first.body.source()
-        source.request(16)
+        source.request(PROBE_BYTES)
         val head = source.buffer.snapshot(minOf(16L, source.buffer.size).toInt()).utf8()
-        val hls = url.substringBefore('?').endsWith(".m3u8") || first.header("Content-Type").orEmpty().contains("mpegurl", ignoreCase = true) || Hls.isPlaylist(head)
+        val type = first.header("Content-Type").orEmpty()
+        val hls = url.substringBefore('?').endsWith(".m3u8") || type.contains("mpegurl", ignoreCase = true) || Hls.isPlaylist(head)
+        if (!hls) {
+            // TV-05c: only MPEG-TS can be cut into pieces. A radio stream (MP3, AAC, Ogg) or anything else used to keep
+            // the picture and sound waiting the full START_TIMEOUT_MS before playing as usual: now it says so at once.
+            val probe = source.buffer.snapshot(minOf(PROBE_BYTES, source.buffer.size).toInt()).toByteArray()
+            if (type.startsWith("audio/", ignoreCase = true) || !looksLikeTs(probe)) { first.close(); throw IOException(NOT_TS) }
+        }
         if (hls) fillHls(url, first.use { it.body.string() }, userAgent, headers, onAdded) else fillPlain(url, first, userAgent, headers, onAdded)
     }
 
@@ -231,6 +238,18 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
         private const val MIN_FREE = 300L * 1024 * 1024
         private const val RESERVE = 200L * 1024 * 1024
         /** Failures that come from the stream itself, not the network (TV-05c). */
-        private val CONTENT_REASONS = setOf("Separate audio isn't kept", "No variant", "Encrypted streams aren't kept")
+        private const val NOT_TS = "Not a transport stream"
+        private val CONTENT_REASONS = setOf("Separate audio isn't kept", "No variant", "Encrypted streams aren't kept", NOT_TS)
+        private const val PROBE_BYTES = 188L * 4
+
+        /** Three sync bytes 188 apart: MPEG-TS (TV-05c). */
+        fun looksLikeTs(bytes: ByteArray): Boolean {
+            for (k in 0 until 188) {
+                if (k + 376 >= bytes.size) return false
+                if (bytes[k] == SYNC && bytes[k + 188] == SYNC && bytes[k + 376] == SYNC) return true
+            }
+            return false
+        }
+        private const val SYNC = 0x47.toByte()
     }
 }

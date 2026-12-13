@@ -96,9 +96,16 @@ class Media3Engine(
     private var liveBuffer: LiveBuffer? = null
     private var bufferedLink: String? = null
     private var bufferedLocal: String? = null
-    private var unbufferable: String? = null
-    /** Why [unbufferable] couldn't be buffered (TV-05c: said to the viewer on ◀). */
-    private var unbufferableReason: LiveBuffer.Failure? = null
+    /**
+     * TV-05c: links that couldn't be buffered, with why and when. Each is tried once, not on every tune: the player
+     * waits for the buffer before it starts, so a link that fails again would keep the picture black each time. Only a
+     * link that was too slow to start gets another try, after [BUFFER_RETRY_MS].
+     */
+    private val noBuffer = java.util.concurrent.ConcurrentHashMap<String, Pair<LiveBuffer.Failure?, Long>>()
+    private fun bufferBlocked(url: String): Boolean {
+        val (why, at) = noBuffer[url] ?: return false
+        return why != LiveBuffer.Failure.TIMEOUT || SystemClock.elapsedRealtime() - at < BUFFER_RETRY_MS
+    }
     /** An HLS link that listed no sound: started again reading the stream itself instead of trusting its playlist. */
     private var hlsReadStream: String? = null
     private val bufferScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
@@ -446,8 +453,6 @@ class Media3Engine(
         main.removeCallbacks(archiveSeekRunnable)
         pendingArchiveMs = null
         setScrubbing(false) // MojTv: a new channel never starts held by the scrub mode
-        // TV-05c: a channel that was only too slow to start gets another try when it is chosen again.
-        if (unbufferableReason == LiveBuffer.Failure.TIMEOUT || unbufferableReason == null) unbufferable = null
         request = Request(
             workingUrl[channelKey]?.takeIf { StreamFallback.otherFormat(it) == url } ?: url, headers, userAgent, channelKey,
             originalUrl = url, startAtMs = startAtMs, drm = drm, manifestMime = manifestMime, alternatives = alternatives, subtitle = subtitle,
@@ -532,7 +537,7 @@ class Media3Engine(
     }
 
     /** Live (not a film or an archive), a web link with no DRM or DASH, and not already found unbufferable. */
-    private fun bufferable(r: Request): Boolean = settings.liveRewind && !isFilm() && r.drm == null && unbufferable != r.url &&
+    private fun bufferable(r: Request): Boolean = settings.liveRewind && !isFilm() && r.drm == null && !bufferBlocked(r.url) &&
         r.manifestMime != androidx.media3.common.MimeTypes.APPLICATION_MPD && (r.url.startsWith("http://") || r.url.startsWith("https://")) &&
         !r.url.substringBefore('?').endsWith(".mpd") && UdpProxy.rewrite(r.url, settings.udpProxy) == r.url
 
@@ -545,8 +550,7 @@ class Media3Engine(
             val local = buffer.start(r.url, r.userAgent, r.headers)
             if (request?.url != r.url) return@launch // another channel meanwhile
             if (local == null) {
-                unbufferable = r.url
-                unbufferableReason = buffer.lastFailure
+                noBuffer[r.url] = buffer.lastFailure to SystemClock.elapsedRealtime()
                 app.tiviate.data.EventLog.note("Player", "Live rewind not available: ${buffer.lastFailure ?: "unknown"}")
             } else bufferedLocal = local
             startCurrent()
@@ -737,10 +741,10 @@ class Media3Engine(
             r.drm != null -> app.tiviate.ui.t("This channel is protected (DRM): it can't be rewound.")
             r.manifestMime == androidx.media3.common.MimeTypes.APPLICATION_MPD || r.url.substringBefore('?').endsWith(".mpd") -> app.tiviate.ui.t("This channel is a DASH stream: it can't be rewound.")
             !(r.url.startsWith("http://") || r.url.startsWith("https://")) || UdpProxy.rewrite(r.url, settings.udpProxy) != r.url -> app.tiviate.ui.t("This kind of stream can't be rewound.")
-            unbufferable == r.url -> when (unbufferableReason) {
+            bufferBlocked(r.url) -> when (noBuffer[r.url]?.first) {
                 LiveBuffer.Failure.SPACE -> app.tiviate.ui.t("Not enough free storage for rewinding (300 MB needed). Free up space on this device.")
                 LiveBuffer.Failure.CONTENT -> app.tiviate.ui.t("This channel's stream can't be recorded for rewinding (encrypted or with separate sound).")
-                else -> app.tiviate.ui.t("The channel's stream didn't start in time for rewinding. Switch the channel again to retry.")
+                else -> app.tiviate.ui.t("The channel's stream didn't start in time for rewinding. It is tried again in 10 minutes.")
             }
             bufferedLink == r.url && bufferedLocal == null -> app.tiviate.ui.t("Rewinding is getting ready: try again in a few seconds.")
             else -> app.tiviate.ui.t("Too little recorded yet: try again in a few seconds.")
@@ -946,6 +950,8 @@ class Media3Engine(
         /** Live channels get a seek bar only when the provider keeps at least this much to rewind. */
         private const val MIN_REWIND_MS = 2 * 60_000L
         private const val LIVE_EDGE_MS = 10_000L
+        /** TV-05c: a link too slow for the buffer is tried again after this long. */
+        private const val BUFFER_RETRY_MS = 10 * 60_000L
         /** TV-05c: an archive that can't seek is opened again this long after the last skip key. */
         private const val ARCHIVE_SEEK_SETTLE_MS = 800L
         private const val BUSY_NOTICE = "Your account is busy on another device — waiting for it to free up…"

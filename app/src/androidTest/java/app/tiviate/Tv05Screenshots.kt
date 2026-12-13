@@ -138,6 +138,18 @@ class Tv05Screenshots {
         log.append("after more backs: panel=").append(rule.onAllNodesWithTagExists("channel_panel")).append('\n')
         rule.waitUntil(3_000) { !rule.onAllNodesWithTagExists("channel_panel") }
 
+        // TV-05c: the main menu without a long press: OK, then Left past the groups (TiviMate's way in).
+        Remote.ok()
+        rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("channel_panel") }
+        Remote.left()
+        rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("categories_rail") }
+        rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("rail_menu_hint") }
+        shot("06c-gruppen-menuehinweis")
+        repeat(2) { if (!rule.onAllNodesWithTagExists("tv_dock")) { Remote.left(); Thread.sleep(500); rule.waitForIdle() } }
+        rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("tv_dock") }
+        Remote.back()
+        rule.waitUntil(3_000) { !rule.onAllNodesWithTagExists("tv_dock") }
+
         // ↓ changes the channel (the Chromecast remote has no channel keys): the zap banner.
         val first = graph.player.current.value?.id
         Remote.down()
