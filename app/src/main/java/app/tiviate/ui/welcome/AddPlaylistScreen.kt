@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -132,37 +133,11 @@ fun AddPlaylistScreen(type: PlaylistType, editId: Long? = null) {
 
     // Sent from the phone ("Easier with your phone"): added at once and loaded, like Add playlist here.
     suspend fun fromPhone(f: Map<String, String>) {
-        val repo = graph.playlists
-        val given = f["name"].orEmpty().trim()
-        val id = when (f["type"]) {
-            "xtream" -> {
-                val s = f["server"].orEmpty().trim()
-                val u = f["username"].orEmpty().trim()
-                val p = f["password"].orEmpty()
-                if (s.isBlank() || u.isBlank() || p.isBlank()) { error = t("Server, username and password are all required"); return }
-                repo.addXtream(given.ifBlank { defaultName(s) }, XtreamCredentials(s, u, p), preferHls = false)
-            }
-            "m3u" -> {
-                val link = f["url"].orEmpty().trim()
-                if (!link.startsWith("http://") && !link.startsWith("https://")) { error = t("Enter an address starting with http:// or https://"); return }
-                repo.addM3uUrl(given.ifBlank { defaultName(link) }, link, null, null)
-            }
-            "file" -> {
-                val text = f["m3u"].orEmpty()
-                if (!text.contains("#EXTINF")) { error = t("That file isn't an M3U playlist."); return }
-                val file = File(context.filesDir, "playlists/phone-${System.currentTimeMillis()}.m3u").apply { parentFile?.mkdirs(); writeText(text) }
-                repo.addM3uFile(given.ifBlank { f["filename"]?.substringBeforeLast('.')?.ifBlank { null } ?: t("Local playlist") }, file.absolutePath, null)
-            }
-            // Reddit (ImmediateArm7686): a Stalker portal from the phone, as Add playlist takes it here.
-            "stalker" -> {
-                val portal = f["portal"].orEmpty().trim()
-                if (portal.isBlank()) { error = t("Enter the portal address your provider gave you"); return }
-                val mac = StalkerUrls.mac(f["mac"].orEmpty()) ?: run { error = t("Enter the MAC address, for example 00:1A:79:12:34:56"); return }
-                repo.addStalker(given.ifBlank { defaultName(portal) }, portal, mac, box = StalkerBox.encode(f["sn"].orEmpty(), f["device_id"].orEmpty()))
-            }
-            else -> return
+        when (val r = addPlaylistFromPhone(graph, context, f)) {
+            is PhoneAdd.Added -> nav.push(Screen.Syncing(r.id))
+            is PhoneAdd.Problem -> error = r.message
+            PhoneAdd.Ignored -> Unit
         }
-        nav.push(Screen.Syncing(id))
     }
     val phoneHelp = editId == null && LocalFormFactor.current == FormFactor.TV
 
@@ -172,32 +147,47 @@ fun AddPlaylistScreen(type: PlaylistType, editId: Long? = null) {
             Text(help(type), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize))
         }
     }
+    // TV-05: only what is needed is shown; the optional details wait under "More settings" (open when editing,
+    // or when one of them already has a value).
+    var more by rememberSaveable { androidx.compose.runtime.mutableStateOf(editId != null) }
+    val moreButton = @Composable {
+        ActionButton(if (more) t("Fewer settings") else t("More settings"), onClick = { more = !more }, tag = "more_settings")
+    }
     val form = @Composable {
             when (type) {
                 PlaylistType.M3U_URL -> {
                     TvTextField(t("Playlist address"), url, { url = it }, Modifier.focusRequester(firstField), tag = "field_url", hint = "http://…/playlist.m3u")
-                    TvTextField(t("Name (optional)"), name, { name = it }, tag = "field_name", keyboardType = KeyboardType.Text)
-                    TvTextField(t("TV guide address (optional)"), epgUrl, { epgUrl = it }, tag = "field_epg", hint = t("Detected from the playlist when empty"))
-                    TvTextField(t("User-Agent (optional)"), userAgent, { userAgent = it }, toSave, tag = "field_ua", keyboardType = KeyboardType.Text)
+                    moreButton()
+                    if (more) {
+                        TvTextField(t("Name (optional)"), name, { name = it }, tag = "field_name", keyboardType = KeyboardType.Text)
+                        TvTextField(t("TV guide address (optional)"), epgUrl, { epgUrl = it }, tag = "field_epg", hint = t("Detected from the playlist when empty"))
+                        TvTextField(t("User-Agent (optional)"), userAgent, { userAgent = it }, toSave, tag = "field_ua", keyboardType = KeyboardType.Text)
+                    }
                 }
                 PlaylistType.XTREAM -> {
                     TvTextField(t("Server"), server, { server = it }, Modifier.focusRequester(firstField), tag = "field_server", hint = "http://provider.example:8080")
                     TvTextField(t("Username"), username, { username = it }, tag = "field_username", keyboardType = KeyboardType.Text)
                     TvTextField(t("Password"), password, { password = it }, tag = "field_password", password = true)
-                    TvTextField(t("Name (optional)"), name, { name = it }, tag = "field_name", keyboardType = KeyboardType.Text)
-                    TvTextField(t("User-Agent (optional)"), userAgent, { userAgent = it }, tag = "field_ua", keyboardType = KeyboardType.Text)
-                    // The provider's other addresses, tried when the server doesn't answer.
-                    TvTextField(t("Backup server addresses (optional)"), backups, { backups = it }, tag = "field_backups", hint = "http://backup.example:8080, …", keyboardType = KeyboardType.Uri)
-                    ToggleRow(t("Prefer HLS (.m3u8) streams"), preferHls, { preferHls = !preferHls }, toSave, tag = "field_hls")
+                    moreButton()
+                    if (more) {
+                        TvTextField(t("Name (optional)"), name, { name = it }, tag = "field_name", keyboardType = KeyboardType.Text)
+                        TvTextField(t("User-Agent (optional)"), userAgent, { userAgent = it }, tag = "field_ua", keyboardType = KeyboardType.Text)
+                        // The provider's other addresses, tried when the server doesn't answer.
+                        TvTextField(t("Backup server addresses (optional)"), backups, { backups = it }, tag = "field_backups", hint = "http://backup.example:8080, …", keyboardType = KeyboardType.Uri)
+                        ToggleRow(t("Prefer HLS (.m3u8) streams"), preferHls, { preferHls = !preferHls }, toSave, tag = "field_hls")
+                    }
                 }
                 PlaylistType.STALKER -> {
                     TvTextField(t("Portal address"), url, { url = it }, Modifier.focusRequester(firstField), tag = "field_portal", hint = "http://provider.example:8080/c/")
                     TvTextField(t("MAC address"), username, { username = it }, tag = "field_mac", hint = "00:1A:79:12:34:56", keyboardType = KeyboardType.Text)
-                    // Some portals also check the box's serial number and device ID (Reddit).
-                    TvTextField(t("Serial number (optional)"), serial, { serial = it }, tag = "field_serial", keyboardType = KeyboardType.Text)
-                    TvTextField(t("Device ID (optional)"), deviceId, { deviceId = it }, tag = "field_device_id", keyboardType = KeyboardType.Text)
-                    TvTextField(t("Name (optional)"), name, { name = it }, tag = "field_name", keyboardType = KeyboardType.Text)
-                    TvTextField(t("User-Agent (optional)"), userAgent, { userAgent = it }, toSave, tag = "field_ua", keyboardType = KeyboardType.Text)
+                    moreButton()
+                    if (more) {
+                        // Some portals also check the box's serial number and device ID (Reddit).
+                        TvTextField(t("Serial number (optional)"), serial, { serial = it }, tag = "field_serial", keyboardType = KeyboardType.Text)
+                        TvTextField(t("Device ID (optional)"), deviceId, { deviceId = it }, tag = "field_device_id", keyboardType = KeyboardType.Text)
+                        TvTextField(t("Name (optional)"), name, { name = it }, tag = "field_name", keyboardType = KeyboardType.Text)
+                        TvTextField(t("User-Agent (optional)"), userAgent, { userAgent = it }, toSave, tag = "field_ua", keyboardType = KeyboardType.Text)
+                    }
                 }
                 PlaylistType.M3U_FILE -> {
                     ActionButton(
@@ -240,6 +230,48 @@ fun AddPlaylistScreen(type: PlaylistType, editId: Long? = null) {
         }
     }
     LaunchedEffect(Unit) { runCatching { firstField.requestFocus() } }
+}
+
+/** What the phone's details came to. */
+internal sealed interface PhoneAdd {
+    data class Added(val id: Long) : PhoneAdd
+    data class Problem(val message: String) : PhoneAdd
+    data object Ignored : PhoneAdd
+}
+
+/** A playlist sent from the phone, added at once (shared by Add playlist and the welcome screen). */
+internal suspend fun addPlaylistFromPhone(graph: app.tiviate.AppGraph, context: android.content.Context, f: Map<String, String>): PhoneAdd {
+    val repo = graph.playlists
+    val given = f["name"].orEmpty().trim()
+    val id = when (f["type"]) {
+        "xtream" -> {
+            val s = f["server"].orEmpty().trim()
+            val u = f["username"].orEmpty().trim()
+            val p = f["password"].orEmpty()
+            if (s.isBlank() || u.isBlank() || p.isBlank()) return PhoneAdd.Problem(t("Server, username and password are all required"))
+            repo.addXtream(given.ifBlank { defaultName(s) }, XtreamCredentials(s, u, p), preferHls = false)
+        }
+        "m3u" -> {
+            val link = f["url"].orEmpty().trim()
+            if (!link.startsWith("http://") && !link.startsWith("https://")) return PhoneAdd.Problem(t("Enter an address starting with http:// or https://"))
+            repo.addM3uUrl(given.ifBlank { defaultName(link) }, link, null, null)
+        }
+        "file" -> {
+            val text = f["m3u"].orEmpty()
+            if (!text.contains("#EXTINF")) return PhoneAdd.Problem(t("That file isn't an M3U playlist."))
+            val file = File(context.filesDir, "playlists/phone-${System.currentTimeMillis()}.m3u").apply { parentFile?.mkdirs(); writeText(text) }
+            repo.addM3uFile(given.ifBlank { f["filename"]?.substringBeforeLast('.')?.ifBlank { null } ?: t("Local playlist") }, file.absolutePath, null)
+        }
+        // Reddit (ImmediateArm7686): a Stalker portal from the phone, as Add playlist takes it here.
+        "stalker" -> {
+            val portal = f["portal"].orEmpty().trim()
+            if (portal.isBlank()) return PhoneAdd.Problem(t("Enter the portal address your provider gave you"))
+            val mac = StalkerUrls.mac(f["mac"].orEmpty()) ?: return PhoneAdd.Problem(t("Enter the MAC address, for example 00:1A:79:12:34:56"))
+            repo.addStalker(given.ifBlank { defaultName(portal) }, portal, mac, box = StalkerBox.encode(f["sn"].orEmpty(), f["device_id"].orEmpty()))
+        }
+        else -> return PhoneAdd.Ignored
+    }
+    return PhoneAdd.Added(id)
 }
 
 private fun title(type: PlaylistType) = when (type) {

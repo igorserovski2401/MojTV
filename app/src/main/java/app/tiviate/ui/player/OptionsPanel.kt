@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.AvTimer
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -236,6 +237,7 @@ fun optionIcon(tag: String): ImageVector = when (tag) {
     "option_live" -> Icons.Rounded.LiveTv
     "option_reload" -> Icons.Rounded.Refresh
     "option_previous", "option_recent_1", "option_recent_2", "option_recent_3" -> Icons.Rounded.SkipPrevious
+    "option_restart" -> Icons.Rounded.Replay
     "option_audio" -> Icons.Rounded.Audiotrack
     "option_speed" -> Icons.Rounded.Speed
     "option_subtitles" -> Icons.Rounded.Subtitles

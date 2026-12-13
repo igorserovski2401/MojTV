@@ -31,6 +31,13 @@ object ThemeState {
     /** 0 (solid) … 60 % see-through panels. */
     var transparency by mutableStateOf(0)
     var animations by mutableStateOf(true)
+    /**
+     * TV-05 light mode: on a weak device (the Chromecast HD profile, or a low-memory box) panels appear without the
+     * rise, the focus lens jumps instead of gliding and the light sweep is left out, so input never waits for a frame.
+     */
+    var lite by mutableStateOf(false)
+    /** Set once at start from ActivityManager.isLowRamDevice. */
+    var lowRamDevice = false
     var logoStyle by mutableStateOf(LogoStyle.ROUNDED)
     var twoLineNames by mutableStateOf(false)
     var twoLineTitles by mutableStateOf(false)
@@ -51,6 +58,7 @@ object ThemeState {
         background = s.backgroundTheme
         transparency = s.panelTransparency.coerceIn(0, 60)
         animations = s.animations
+        lite = s.hdProfile || lowRamDevice
         logoStyle = s.logoStyle
         twoLineNames = s.twoLineNames
         twoLineTitles = s.twoLineTitles

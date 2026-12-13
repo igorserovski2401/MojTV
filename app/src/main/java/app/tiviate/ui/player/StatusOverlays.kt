@@ -120,6 +120,8 @@ fun ErrorCard(
     onRetry: () -> Unit,
     onNext: () -> Unit,
     onExternal: () -> Unit,
+    /** TV-05: the next step for a login the provider refused (Settings › Playlists). */
+    onCheckLogin: (() -> Unit)? = null,
 ) {
     val first = remember { FocusRequester() }
     LaunchedEffect(issue, channel?.stableKey) { focusSoon(first) }
@@ -127,8 +129,7 @@ fun ErrorCard(
         Column(
             Modifier
                 .width(640.dp)
-                .background(Tokens.Surface, Tokens.Shape)
-                .border(1.dp, Tokens.Outline, Tokens.Shape)
+                .glass(androidx.compose.foundation.shape.RoundedCornerShape(28.dp), strong = true)
                 .padding(horizontal = 36.dp, vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -151,6 +152,7 @@ fun ErrorCard(
                 ActionButton(t("Try again"), onRetry, Modifier.focusRequester(first), primary = true, tag = "error_retry")
                 ActionButton(t("Next channel"), onNext, tag = "error_next")
                 ActionButton(t("Other player"), onExternal, tag = "error_external")
+                if (issue == PlaybackIssue.ACCESS_DENIED && onCheckLogin != null) ActionButton(t("Check login"), onCheckLogin, tag = "error_check_login")
             }
         }
     }

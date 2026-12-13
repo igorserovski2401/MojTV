@@ -99,7 +99,7 @@ fun Modifier.glass(shape: Shape = Glass.SheetShape, strong: Boolean = false, rim
  */
 @Composable
 fun Modifier.glassEnter(rise: Dp = 18.dp): Modifier {
-    if (!ThemeState.animations) return this
+    if (!ThemeState.animations || ThemeState.lite) return this
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) { progress.animateTo(1f, Glass.spring()) }
     val risePx = with(LocalDensity.current) { rise.toPx() }

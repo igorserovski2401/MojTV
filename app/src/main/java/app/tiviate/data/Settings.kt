@@ -84,10 +84,11 @@ enum class ScoreSpoilers(override val english: String) : Labelled { OFF("Off"), 
 
 /** What D-pad Up/Down do while a channel plays fullscreen. */
 /**
- * What Up and Down do over the picture. TV-05's standard profile is [UP_RECENT_DOWN_MENU] (↑ the channels watched last,
- * ↓ the main menu); a stored choice of an earlier version is kept as it was (CH+/CH− always zap).
+ * What Up and Down do over the picture. The standard profile is [TV_ZAP], made for remotes without channel keys (the
+ * Chromecast one): ↑/↓ change the channel like on any TV, OK opens the channel list, a long OK the main menu.
+ * [UP_RECENT_DOWN_MENU] (↑ recent, ↓ menu) stays selectable; a stored choice of an earlier version is kept as it was.
  */
-enum class UpDownMode { UP_NEXT_DOWN_OPTIONS, ZAP, UP_RECENT_DOWN_MENU }
+enum class UpDownMode { UP_NEXT_DOWN_OPTIONS, ZAP, UP_RECENT_DOWN_MENU, TV_ZAP }
 
 /** When playlists (channels and groups) update; "Update now" always works. The guide has its own interval. */
 enum class PlaylistUpdate(override val english: String, val days: Int) : Labelled {
@@ -150,7 +151,11 @@ data class AppSettings(
     val confirmExit: Boolean = true,
     /** Back in the TV guide goes to the playing channel instead of leaving Tiviate (GitHub #63, trmdi). */
     val guideBackToVideo: Boolean = false,
-    val upDownMode: UpDownMode = UpDownMode.UP_RECENT_DOWN_MENU,
+    val upDownMode: UpDownMode = UpDownMode.TV_ZAP,
+    /** Back over the picture jumps to the channel watched before (and back again); Home leaves the app. */
+    val backToPrevious: Boolean = true,
+    /** The one-time hint on the remote's keys has been shown (TV-05). */
+    val coachSeen: Boolean = false,
     /** Left/Right in fullscreen switch to the previous/next channel (instead of groups / TV guide). */
     val leftRightZap: Boolean = false,
     /** Up / CH+ go to the previous channel and Down / CH- to the next (as some remotes and players have it). */
@@ -502,6 +507,8 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
             p[NUMBER_EACH_GROUP] = next.numberEachGroup
             p[RESUME_ON_PHONE] = next.resumeOnPhone
             p[CONFIRM_EXIT] = next.confirmExit
+            p[BACK_TO_PREVIOUS] = next.backToPrevious
+            p[COACH_SEEN] = next.coachSeen
             p[GUIDE_BACK_TO_VIDEO] = next.guideBackToVideo
             p[UP_DOWN] = next.upDownMode.name
             p[LEFT_RIGHT_ZAP] = next.leftRightZap
@@ -683,7 +690,9 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         resumeOnPhone = p[RESUME_ON_PHONE] ?: false,
         confirmExit = p[CONFIRM_EXIT] ?: true,
         guideBackToVideo = p[GUIDE_BACK_TO_VIDEO] ?: false,
-        upDownMode = p[UP_DOWN]?.let { runCatching { UpDownMode.valueOf(it) }.getOrNull() } ?: UpDownMode.UP_RECENT_DOWN_MENU,
+        upDownMode = p[UP_DOWN]?.let { runCatching { UpDownMode.valueOf(it) }.getOrNull() } ?: UpDownMode.TV_ZAP,
+        backToPrevious = p[BACK_TO_PREVIOUS] ?: (p[UP_DOWN] == null), // new installs: on; an earlier version's Back stays as it was
+        coachSeen = p[COACH_SEEN] ?: (p[UP_DOWN] != null), // an earlier version's viewer knows the app already
         leftRightZap = p[LEFT_RIGHT_ZAP] ?: false,
         invertChannelKeys = p[INVERT_CHANNEL_KEYS] ?: false,
         okOpensChannelList = p[OK_OPENS_LIST] ?: true,
@@ -873,6 +882,8 @@ class SettingsStore private constructor(private val store: DataStore<Preferences
         private val NUMBER_EACH_GROUP = booleanPreferencesKey("number_each_group")
         private val RESUME_ON_PHONE = booleanPreferencesKey("resume_on_phone")
         private val CONFIRM_EXIT = booleanPreferencesKey("confirm_exit")
+        private val BACK_TO_PREVIOUS = booleanPreferencesKey("back_to_previous")
+        private val COACH_SEEN = booleanPreferencesKey("coach_seen")
         private val GUIDE_BACK_TO_VIDEO = booleanPreferencesKey("guide_back_to_video")
         private val UP_DOWN = stringPreferencesKey("up_down_mode")
         private val LEFT_RIGHT_ZAP = booleanPreferencesKey("left_right_zap")

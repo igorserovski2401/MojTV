@@ -54,6 +54,8 @@ fun ZapBanner(
     /** The seek bar, drawn right above the channel info inside the fade: above the whole banner it floated over the
      *  fade's empty top, mid-screen on a phone held sideways (owner, 3 Dec). */
     above: @Composable () -> Unit = {},
+    /** TV-05: the archive has this programme's beginning: the banner says how to watch it from the start. */
+    restartHint: String? = null,
 ) {
     LaunchedEffect(channel.epgRef) { channel.epgRef?.let(requestInfo) }
     val now = rememberNow()
@@ -72,12 +74,12 @@ fun ZapBanner(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (settled.value && inCatchup) above()
-        ZapCard(channel, info, showNumber, now, source, inCatchup, number)
+        ZapCard(channel, info, showNumber, now, source, inCatchup, number, restartHint)
     }
 }
 
 @Composable
-private fun ZapCard(channel: ChannelEntity, info: NowNext?, showNumber: Boolean, now: Long, source: String?, inCatchup: Boolean, number: Int?) {
+private fun ZapCard(channel: ChannelEntity, info: NowNext?, showNumber: Boolean, now: Long, source: String?, inCatchup: Boolean, number: Int?, restartHint: String?) {
     Row(
         Modifier.fillMaxWidth().glassEnter(rise = 10.dp).glass(androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
             .padding(horizontal = 22.dp, vertical = 14.dp),
@@ -92,6 +94,10 @@ private fun ZapCard(channel: ChannelEntity, info: NowNext?, showNumber: Boolean,
                 Text(prefix + channel.name.uppercase(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                     style = TextStyle(color = Tokens.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp))
                 LiveMark(inCatchup)
+                restartHint?.let {
+                    Text("↺  $it", maxLines = 1, modifier = Modifier.testTag("zap_restart_hint"),
+                        style = TextStyle(color = Tokens.TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+                }
             }
             source?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize)) }
             Text(current?.title ?: channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis,

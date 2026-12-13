@@ -65,7 +65,7 @@ fun WelcomeScreen() {
         val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) graph.restoreRequest.value = uri // the restore dialog asks before anything is replaced
         }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             app.tiviate.ui.components.ActionButton(t("Language"), { languageOpen = true }, tag = "welcome_language")
             latest?.let { f ->
                 app.tiviate.ui.components.ActionButton(t("Restore") + ": " + f.name.removePrefix("tiviate-backup-").removeSuffix(".json"), { graph.restoreRequest.value = f.uri }, tag = "welcome_restore_latest")
@@ -88,9 +88,11 @@ fun WelcomeScreen() {
         horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.Top,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = null, modifier = Modifier.size(36.dp)) // the logo layer of the adaptive icon (the icon itself is XML)
             Text(app.tiviate.ui.t("MojTv"), style = TextStyle(color = Tokens.Text, fontSize = 22.sp, fontWeight = FontWeight.Medium))
+            // Language and restoring a backup: small, top right (out of the way of the first choice).
+            if (!narrow) { Spacer(Modifier.weight(1f)); extras() }
         }
         Spacer(Modifier.height(10.dp))
         Text(t("Add provider"), style = TextStyle(color = Tokens.Text, fontSize = 34.sp, fontWeight = FontWeight.Medium))
@@ -109,17 +111,22 @@ fun WelcomeScreen() {
                 SourceRow(androidx.compose.material.icons.Icons.Rounded.Description, t("Local file"), t("An .m3u file on this device"), Modifier) { nav.push(Screen.AddPlaylist(PlaylistType.M3U_FILE)) }
             }
             if (!narrow) Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Column(
-                Modifier.width(320.dp).glass(androidx.compose.foundation.shape.RoundedCornerShape(26.dp)).padding(22.dp).testTag("welcome_phone_note"),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(t("Set up with your phone"), style = TextStyle(color = Tokens.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold))
-                Text(
-                    t("Pick a provider type: the next screen shows an address and a code for your phone on the same Wi-Fi. Typing on the TV works too."),
-                    style = TextStyle(color = Tokens.TextSecondary, fontSize = 15.sp),
-                )
-            }
-            extras()
+            // TV-05: the phone set-up right here (QR code, address and a short-lived code; never a login in the code).
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            var phoneError by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+            app.tiviate.ui.components.PhonePanel(
+                app.tiviate.data.PhoneLink.Form.PLAYLIST,
+                onReceive = { f ->
+                    when (val r = addPlaylistFromPhone(graphTop, ctx, f)) {
+                        is PhoneAdd.Added -> nav.push(Screen.Syncing(r.id))
+                        is PhoneAdd.Problem -> phoneError = r.message
+                        PhoneAdd.Ignored -> Unit
+                    }
+                },
+                modifier = Modifier.width(320.dp).testTag("welcome_phone"),
+                compact = true,
+            )
+            phoneError?.let { Text(it, modifier = Modifier.width(320.dp), style = TextStyle(color = Tokens.Danger, fontSize = 14.sp)) }
             }
         }
         if (narrow) extras()

@@ -144,6 +144,11 @@ private enum class Section(val tag: String, val english: String, val icon: Image
     val label: String get() = t(english)
 }
 
+/** TV-05: the order Settings shows: everyday sections first, then the technical ones under "Advanced". */
+private val COMMON_SECTIONS = listOf(Section.GENERAL, Section.PLAYER, Section.APPEARANCE, Section.PLAYLISTS, Section.RECORDING, Section.REMOTE, Section.PARENTAL, Section.PROFILES)
+private val ADVANCED_SECTIONS = listOf(Section.GUIDE, Section.SPORTS, Section.SYNC, Section.API_KEYS, Section.OTHER, Section.ABOUT)
+private val ORDERED_SECTIONS = COMMON_SECTIONS + ADVANCED_SECTIONS
+
 /**
  * Two-pane settings: sections on the left drive the content on the right. On a phone (narrower than
  * 600 dp) it is two pages instead: the list of sections, then the chosen section full width.
@@ -233,7 +238,12 @@ private fun SectionList(selectedSection: Section?, first: FocusRequester, modifi
             .verticalScroll(androidx.compose.foundation.rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
-            Section.entries.forEachIndexed { i, s ->
+            // TV-05: what viewers change often first; the technical sections under "Advanced".
+            ORDERED_SECTIONS.forEachIndexed { i, s ->
+                if (s == ADVANCED_SECTIONS.first()) Text(
+                    t("Advanced"), modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 2.dp).testTag("settings_advanced_heading"),
+                    style = TextStyle(color = Tokens.TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp),
+                )
                 val selected = s == selectedSection
                 FocusSurface(
                     onClick = { onPick(s) },
@@ -365,7 +375,7 @@ private fun ProfilesSection() {
 
 /** Choose countries: the groups of the countries left out are hidden (and shown again when picked); groups with no country stay. */
 @Composable
-private fun CountriesDialog(playlistId: Long, countries: Map<String, List<String>>, onDone: () -> Unit) {
+internal fun CountriesDialog(playlistId: Long, countries: Map<String, List<String>>, onDone: () -> Unit) {
     val graph = LocalGraph.current
     val scope = rememberCoroutineScope()
     val groups by produceState(emptyList<app.tiviate.data.db.GroupRow>(), playlistId) { value = graph.channels.allGroups(playlistId).first() }
@@ -548,6 +558,7 @@ private fun GeneralSection() {
         ToggleRow(t("Show the TV guide"), settings.guideScreen, { update { it.copy(guideScreen = !it.guideScreen) } }, tag = "setting_guide_screen")
         Caption(t("When off, MojTv opens fullscreen, Right opens the channel list and Back leaves the app."))
         if (!settings.guideScreen) Caption(t("The TV guide is still in the player's options when your playlist has one."))
+        ToggleRow(t("Back: previous channel (Home leaves the app)"), settings.backToPrevious, { update { it.copy(backToPrevious = !it.backToPrevious) } }, tag = "setting_back_previous")
         ToggleRow(t("Confirm exit with a second Back"), settings.confirmExit, { update { it.copy(confirmExit = !it.confirmExit) } }, tag = "setting_confirm_exit")
         // GitHub #63 (trmdi): Back from the guide back to the channel, not out of Tiviate.
         ToggleRow(t("Back in the TV guide returns to the channel"), settings.guideBackToVideo, { update { it.copy(guideBackToVideo = !it.guideBackToVideo) } }, tag = "setting_guide_back_to_video")
@@ -583,6 +594,7 @@ private fun RemoteSection() {
         ValueRow(
             t("Up / Down while watching"),
             when (settings.upDownMode) {
+                UpDownMode.TV_ZAP -> t("Up and Down: change channel · Long OK: menu")
                 UpDownMode.UP_RECENT_DOWN_MENU -> t("Up: recent channels · Down: menu")
                 UpDownMode.UP_NEXT_DOWN_OPTIONS -> t("Up: next channel · Down: options")
                 UpDownMode.ZAP -> t("Up and Down: change channel")
@@ -592,9 +604,10 @@ private fun RemoteSection() {
             scope.launch {
                 graph.settings.update {
                     it.copy(upDownMode = when (it.upDownMode) {
+                        UpDownMode.TV_ZAP -> UpDownMode.UP_RECENT_DOWN_MENU
                         UpDownMode.UP_RECENT_DOWN_MENU -> UpDownMode.UP_NEXT_DOWN_OPTIONS
                         UpDownMode.UP_NEXT_DOWN_OPTIONS -> UpDownMode.ZAP
-                        UpDownMode.ZAP -> UpDownMode.UP_RECENT_DOWN_MENU
+                        UpDownMode.ZAP -> UpDownMode.TV_ZAP
                     })
                 }
             }

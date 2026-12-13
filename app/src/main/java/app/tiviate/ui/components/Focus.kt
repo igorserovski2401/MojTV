@@ -63,7 +63,7 @@ fun FocusSurface(
     var focused by remember { mutableStateOf(false) }
     val sweep = remember { Animatable(-1f) }
     LaunchedEffect(focused) {
-        if (!plainFocus && focused && !touch && app.tiviate.ui.theme.ThemeState.animations) {
+        if (!plainFocus && focused && !touch && app.tiviate.ui.theme.ThemeState.animations && !app.tiviate.ui.theme.ThemeState.lite) {
             sweep.snapTo(-0.05f)
             sweep.animateTo(1.05f, tween(durationMillis = 640, easing = FastOutSlowInEasing))
         }

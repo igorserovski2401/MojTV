@@ -125,7 +125,8 @@ class SettingsTest {
         val d = store.settings.first()
         assertTrue("exit asks for a second Back", d.confirmExit)
         // TV-05: a new install gets the TV profile (Up: recent channels, Down: menu).
-        assertEquals(UpDownMode.UP_RECENT_DOWN_MENU, d.upDownMode)
+        assertEquals(UpDownMode.TV_ZAP, d.upDownMode)
+        assertTrue("a new install: Back jumps to the previous channel", d.backToPrevious)
         assertNull(d.preferredAudioLanguage)
         assertFalse(d.subtitlesForAll)
         assertNull(d.preferredTextLanguage)

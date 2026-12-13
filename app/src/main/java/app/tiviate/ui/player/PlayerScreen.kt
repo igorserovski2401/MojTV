@@ -206,7 +206,10 @@ fun PlayerScreen() {
     fun optionItems(subtitle: String): List<OptionItem> {
         fun pick(tag: String, kind: PickerKind) { vm.lastOptionTag = tag; vm.open(Overlay.Picker(kind)) }
         val ch = current
+        val restart = if (catchup == null) vm.restartable(ch) else null
         return listOfNotNull(
+            // TV-05: the programme on now from its beginning, first in the list when the archive has it.
+            restart?.let { p -> OptionItem("option_restart", t("Watch from the start"), p.title) { vm.lastOptionTag = "option_restart"; if (!vm.watchFromStart(ch)) vm.showToast(t("This programme isn't in the archive.")) } },
             if (!kidsProfile) OptionItem("option_vod", t("Movies & Series"), null) {
                 vm.close()
                 nav.push(Screen.Library)
@@ -309,7 +312,7 @@ fun PlayerScreen() {
 
 
     // TV-05: the main menu's destinations in their standard order; only the ones this profile and playlist allow.
-    val tvProfile = settings.upDownMode == UpDownMode.UP_RECENT_DOWN_MENU && !phoneFullscreen
+    val tvProfile = (settings.upDownMode == UpDownMode.UP_RECENT_DOWN_MENU || settings.upDownMode == UpDownMode.TV_ZAP) && !phoneFullscreen
     var optionsFromDock by remember { mutableStateOf(false) }
     fun dockItems(): List<DockItem> = listOfNotNull(
         DockItem(DockTags.LIVE, t("Live TV"), DockTags.icon(DockTags.LIVE)) { vm.lastDockTag = DockTags.LIVE; openPanel(categories = false) },
@@ -325,6 +328,16 @@ fun PlayerScreen() {
         if (!kidsProfile) DockItem(DockTags.LIBRARY, t("Media library"), DockTags.icon(DockTags.LIBRARY)) { vm.lastDockTag = DockTags.LIBRARY; vm.close(); nav.push(Screen.Recordings) } else null,
         DockItem(DockTags.SETTINGS, t("Settings"), DockTags.icon(DockTags.SETTINGS)) { vm.lastDockTag = DockTags.SETTINGS; vm.close(); nav.push(Screen.Settings) },
     )
+    var coachShown by remember { mutableStateOf(false) }
+    LaunchedEffect(settings.coachSeen, tvProfile, current?.id) {
+        if (!settings.coachSeen && tvProfile && current != null) {
+            kotlinx.coroutines.delay(1_500)
+            coachShown = true
+            graph.settings.update { it.copy(coachSeen = true) }
+            kotlinx.coroutines.delay(9_000)
+            coachShown = false
+        }
+    }
     val recent by androidx.compose.runtime.produceState(emptyList<app.tiviate.data.db.ChannelEntity>(), current?.id, overlay == Overlay.Recent) {
         if (overlay == Overlay.Recent) value = vm.recentChannels(current?.id)
     }
@@ -434,7 +447,8 @@ fun PlayerScreen() {
                             else -> vm.open(Overlay.Options)
                         }
                     }
-                    KeyAction.Long -> { optionsFromDock = false; vm.open(Overlay.Options) }
+                    // The TV profile: a long OK opens the main menu (its ↓ leads on to the quick options).
+                    KeyAction.Long -> if (tvProfile) vm.open(Overlay.Dock) else { optionsFromDock = false; vm.open(Overlay.Options) }
                     KeyAction.None -> Unit
                 }
                 return true
@@ -453,7 +467,7 @@ fun PlayerScreen() {
             }
             // Down opens the options (owner's choice); with "Up/Down change channel" it zaps back instead.
             AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (settings.upDownMode == UpDownMode.ZAP) {
+                if (settings.upDownMode == UpDownMode.ZAP || settings.upDownMode == UpDownMode.TV_ZAP) {
                     if (down && native.repeatCount % 3 == 0) vm.zap(forward = settings.invertChannelKeys)
                 } else if (down && native.repeatCount == 0) {
                     // TV-05: Down opens the main menu; its Down leads on to the quick options.
@@ -633,6 +647,8 @@ fun PlayerScreen() {
             !inFullscreen -> vm.close()
             overlay == Overlay.Banner -> vm.close()
             phoneFullscreen -> leaveFullscreen()
+            // TV profile: Back jumps to the channel watched before (Home leaves the app, as on any Google TV app).
+            settings.backToPrevious && tvProfile && graph.player.previous.value != null -> vm.previousChannel()
             settings.guideScreen -> nav.push(Screen.Guide)
             !settings.confirmExit || SystemClock.uptimeMillis() - lastBackAt < 2_000 -> (context as? Activity)?.finish()
             else -> {
@@ -745,7 +761,8 @@ fun PlayerScreen() {
             )
         }
         when (val o = overlay) {
-            Overlay.None -> Unit
+            // TV-05: the remote's keys, once, the first time a channel plays (it takes no key).
+            Overlay.None -> if (coachShown) RemoteCoach(settings.upDownMode, settings.backToPrevious && tvProfile)
             Overlay.Banner -> bannerChannel?.let {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
                     ZapBanner(
@@ -757,6 +774,7 @@ fun PlayerScreen() {
                         }
                             ?: if (settings.showPlaylistAndGroup) listOfNotNull(playlist?.name, it.groupName?.let { name -> app.tiviate.ui.groupLabel(name) }).joinToString("  ·  ") else null,
                         above = { SeekBar(engine, interactive = false, span = catchup?.let { it.startMs to it.stopMs }) },
+                        restartHint = if (tvProfile && catchup == null && vm.restartable(it) != null) (if (settings.upDownMode == UpDownMode.TV_ZAP) t("From the start: hold OK") else t("From the start: ↓ menu")) else null,
                         inCatchup = catchup != null,
                         number = bannerPlace,
                     )
@@ -866,6 +884,7 @@ fun PlayerScreen() {
                     channel = ch,
                     info = ch?.epgRef?.let(vm.nowNext::get),
                     items = dockItems(),
+                    restart = if (catchup == null && vm.restartable(ch) != null) ({ if (!vm.watchFromStart(ch)) vm.showToast(t("This programme isn't in the archive.")) }) else null,
                     focusTag = vm.lastDockTag,
                     requestInfo = { ref -> vm.loadNowNext(listOf(ref)) },
                     onFocusTag = { vm.lastDockTag = it },
@@ -1049,6 +1068,7 @@ fun PlayerScreen() {
                 onRetry = { graph.player.retry() },
                 onNext = { vm.zap(forward = true) },
                 onExternal = { current?.let { if (!ExternalPlayer.open(context, it.streamUrl, it.name)) vm.showToast(t("No other video player is installed")) } },
+                onCheckLogin = { nav.push(Screen.Settings) },
             )
         }
         sheet?.let { t -> ChannelSheet(t, onClose = { sheet = null }, onMessage = vm::showToast) }

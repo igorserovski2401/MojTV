@@ -70,10 +70,12 @@ class Tv05Screenshots {
         scenario = ActivityScenario.launch(MainActivity::class.java)
         rule.waitUntil(10_000) { rule.onAllNodesWithTagExists("welcome_screen") }
         Thread.sleep(2_500) // the screen fades in
+        assertTrue("the phone set-up (QR code) is on the first screen", rule.onAllNodesWithTagExists("phone_panel"))
         shot("01-start")
         // 2 Add a provider: the first type (Xtream) with its phone set-up beside the form.
         Remote.ok()
         rule.waitUntil(5_000) { rule.onAllNodesWithTagExists("add_playlist_screen") }
+        assertTrue("optional fields wait under More settings", rule.onAllNodesWithTagExists("more_settings") && !rule.onAllNodesWithTagExists("field_ua"))
         Thread.sleep(2_000)
         shot("02-anbieter")
         scenario?.close()
@@ -88,12 +90,16 @@ class Tv05Screenshots {
         }
         scenario = ActivityScenario.launch(MainActivity::class.java)
         rule.waitUntil(20_000) { graph.player.engine.state.value.isPlaying }
-        Thread.sleep(6_000) // some live buffer for the scrub mode
+        // The remote's keys, once, the first time a channel plays.
+        rule.waitUntil(6_000) { rule.onAllNodesWithTagExists("remote_coach") }
+        shot("03b-bedienhinweis")
+        rule.waitUntil(12_000) { !rule.onAllNodesWithTagExists("remote_coach") }
         shot("03-live-vollbild")
 
-        // ↓ main menu, the lens on Live TV; → moves the lens to the guide.
-        Remote.down()
+        // Hold OK: the main menu, the lens on Live TV; → moves the lens to the guide.
+        Remote.longOk()
         step("05-hauptmenue", "tv_dock")
+        log.append("restart offered: ").append(rule.onAllNodesWithTagExists("dock_restart")).append('\n')
         assertTrue("the six destinations (or the allowed ones) are in the bar", rule.onAllNodesWithTagExists("dock_live") && rule.onAllNodesWithTagExists("dock_settings"))
         Remote.right()
         Thread.sleep(400)
@@ -121,17 +127,20 @@ class Tv05Screenshots {
         log.append("after more backs: panel=").append(rule.onAllNodesWithTagExists("channel_panel")).append('\n')
         rule.waitUntil(3_000) { !rule.onAllNodesWithTagExists("channel_panel") }
 
-        // CH+: the zap banner.
-        Remote.press(KeyEvent.KEYCODE_CHANNEL_UP)
+        // ↓ changes the channel (the Chromecast remote has no channel keys): the zap banner.
+        val first = graph.player.current.value?.id
+        Remote.down()
         step("04-senderwechsel", "zap_banner")
+        rule.waitUntil(5_000) { graph.player.current.value?.id != first }
         rule.waitUntil(20_000) { graph.player.engine.state.value.isPlaying }
         Thread.sleep(4_000)
 
-        // ↑: the channels watched last.
-        Remote.up()
-        step("05d-zuletzt-gesehen", "recent_channels")
+        // Back over the picture: the channel watched before.
+        runCatching { rule.waitUntil(10_000) { !rule.onAllNodesWithTagExists("zap_banner") } }
+        if (rule.onAllNodesWithTagExists("zap_banner")) { Remote.back(); Thread.sleep(600) } // Back first closes the banner
         Remote.back()
-        rule.waitUntil(3_000) { !rule.onAllNodesWithTagExists("recent_channels") }
+        rule.waitUntil(5_000) { graph.player.current.value?.id == first }
+        rule.waitUntil(20_000) { graph.player.engine.state.value.isPlaying }
 
         // ← in live TV: the scrub mode with its one line and the preview at the playhead.
         Thread.sleep(6_000)
@@ -143,7 +152,7 @@ class Tv05Screenshots {
         rule.waitUntil(4_000) { !rule.onAllNodesWithTagExists("scrub_overlay") }
 
         // The TV guide, from the menu.
-        Remote.down()
+        Remote.longOk()
         rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("dock_guide") }
         Thread.sleep(500) // the menu takes the focus
         rule.onNodeWithTag("dock_guide").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
@@ -164,7 +173,7 @@ class Tv05Screenshots {
         }
 
         fun openFromMenu(tag: String, screenTag: String) {
-            Remote.down()
+            Remote.longOk()
             rule.waitUntil(3_000) { rule.onAllNodesWithTagExists(tag) }
             Thread.sleep(500)
             rule.onNodeWithTag(tag).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)

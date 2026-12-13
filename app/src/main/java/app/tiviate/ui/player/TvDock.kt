@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Tv
@@ -80,6 +81,39 @@ import app.tiviate.ui.theme.glassEnter
 import app.tiviate.ui.theme.glassLens
 import kotlinx.coroutines.launch
 
+/**
+ * TV-05: shown once, the first time a channel plays: the keys of the remote in five lines, low on the screen, for about
+ * nine seconds. It takes no key: everything works while it is up.
+ */
+@Composable
+fun RemoteCoach(mode: app.tiviate.data.UpDownMode, backToPrevious: Boolean) {
+    val lines = buildList {
+        if (mode == app.tiviate.data.UpDownMode.UP_RECENT_DOWN_MENU) {
+            add("▲" to t("Recently watched")); add("▼" to t("Menu"))
+        } else add("▲ ▼" to t("Change channel"))
+        add("OK" to t("Channel list"))
+        if (mode == app.tiviate.data.UpDownMode.TV_ZAP) add(t("Hold OK") to t("Menu and options"))
+        add("◀ ▶" to t("Rewind and forward"))
+        if (backToPrevious) add(t("Back") to t("Previous channel"))
+    }
+    Box(Modifier.fillMaxSize().testTag("remote_coach"), contentAlignment = Alignment.BottomCenter) {
+        Column(
+            Modifier.padding(bottom = 40.dp).glassEnter(rise = 12.dp).glass(RoundedCornerShape(28.dp), strong = true).padding(horizontal = 30.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(t("Your remote in MojTv"), style = TextStyle(color = Tokens.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold))
+            lines.forEach { (key, what) ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Box(Modifier.widthIn(min = 92.dp).glassLens(RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 5.dp), contentAlignment = Alignment.Center) {
+                        Text(key, maxLines = 1, style = TextStyle(color = Tokens.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold))
+                    }
+                    Text(what, style = TextStyle(color = Tokens.Text, fontSize = 17.sp))
+                }
+            }
+        }
+    }
+}
+
 /** One destination of the TV main menu. */
 data class DockItem(val tag: String, val label: String, val icon: ImageVector, val onClick: () -> Unit)
 
@@ -119,6 +153,8 @@ fun TvDock(
     channel: ChannelEntity?,
     info: NowNext?,
     items: List<DockItem>,
+    /** TV-05: "Watch from the start" for the programme on now (null: no archive for it). ↑ from the bar reaches it. */
+    restart: (() -> Unit)? = null,
     focusTag: String,
     requestInfo: (String) -> Unit,
     onFocusTag: (String) -> Unit,
@@ -131,6 +167,7 @@ fun TvDock(
     val now = rememberNow()
     LaunchedEffect(channel?.epgRef) { channel?.epgRef?.let(requestInfo) }
     val requesters = remember(items.map { it.tag }) { items.associate { it.tag to FocusRequester() } }
+    val restartFocus = remember { FocusRequester() }
     val start = items.indexOfFirst { it.tag == focusTag }.coerceAtLeast(0)
     LaunchedEffect(requesters) { items.getOrNull(start)?.let { requesters[it.tag]?.let { r -> focusSoon(r) } } }
 
@@ -143,7 +180,7 @@ fun TvDock(
     val scope = rememberCoroutineScope()
     LaunchedEffect(focused, bounds[focused]) {
         val (x, w) = bounds[focused] ?: return@LaunchedEffect
-        if (!lensShown || !ThemeState.animations) {
+        if (!lensShown || !ThemeState.animations || ThemeState.lite) {
             left.snapTo(x); right.snapTo(x + w); lensShown = true
             return@LaunchedEffect
         }
@@ -166,6 +203,9 @@ fun TvDock(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             channel?.let { DockProgramme(it, info, now, showNumber, inCatchup, number) }
+            restart?.let { onRestart ->
+                DockPill(androidx.compose.material.icons.Icons.Rounded.Replay, t("Watch from the start"), Modifier.focusRequester(restartFocus).testTag("dock_restart"), onRestart)
+            }
             Box(
                 Modifier.fillMaxWidth().glassEnter(rise = 12.dp)
                     .glass(RoundedCornerShape(34.dp))
@@ -194,7 +234,7 @@ fun TvDock(
                                 .focusRequester(requesters.getValue(item.tag))
                                 .onFocusChanged { if (it.isFocused) { focused = i; onFocusTag(item.tag) } },
                             onMore = onMore,
-                            onClose = onClose,
+                            onClose = if (restart != null) ({ runCatching { restartFocus.requestFocus() } }) else onClose,
                         )
                     }
                 }
@@ -210,6 +250,37 @@ fun TvDock(
 }
 
 private val DockHeight: Dp = 66.dp
+
+/** A glass pill button over the picture (the focus is the lens; OK acts on release). */
+@Composable
+private fun DockPill(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    var okDown by remember { mutableStateOf(false) }
+    Row(
+        modifier
+            .onFocusChanged { focused = it.isFocused }
+            .onPreviewKeyEvent { e ->
+                val n = e.nativeKeyEvent
+                when (n.keyCode) {
+                    AndroidKeyEvent.KEYCODE_DPAD_CENTER, AndroidKeyEvent.KEYCODE_ENTER, AndroidKeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                        if (n.action == AndroidKeyEvent.ACTION_DOWN && n.repeatCount == 0) okDown = true
+                        else if (n.action == AndroidKeyEvent.ACTION_UP) { if (okDown) onClick(); okDown = false }
+                        true
+                    }
+                    else -> false
+                }
+            }
+            .pointerInput(label) { detectTapGestures { onClick() } }
+            .focusable()
+            .then(if (focused) Modifier.glassLens(RoundedCornerShape(24.dp)) else Modifier.glass(RoundedCornerShape(24.dp)))
+            .padding(horizontal = 18.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        Text(label, style = TextStyle(color = Color.White, fontSize = 15.sp, fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium))
+    }
+}
 
 @Composable
 private fun DockButton(item: DockItem, focused: Boolean, modifier: Modifier, onMore: () -> Unit, onClose: () -> Unit) {
