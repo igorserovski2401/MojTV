@@ -1,4 +1,9 @@
 {
+"All stations": "Sve postaje",
+"No results": "Nema rezultata",
+"No favorite radio stations yet": "Još nema omiljenih radiopostaja",
+"No radio stations in this playlist": "Na ovom popisu nema radiopostaja",
+
 "Main menu": "Glavni izbornik",
 "Rewinding is off (Settings › Playback).": "Premotavanje je isključeno (Postavke › Reprodukcija).",
 "This channel is protected (DRM): it can't be rewound.": "Ovaj je program zaštićen (DRM) i ne može se premotati.",

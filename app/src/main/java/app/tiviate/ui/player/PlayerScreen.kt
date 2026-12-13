@@ -801,7 +801,7 @@ fun PlayerScreen() {
             }
             is Overlay.Panel -> {
                 val radioPid = playlist?.id
-                if (radioPid != null && category == Category.Radio && !o.categoriesFocused && !settings.favoritesOnly && tvProfile) {
+                if (radioPid != null && category == Category.Radio && !o.categoriesFocused && !settings.favoritesOnly && formFactor == app.tiviate.ui.FormFactor.TV) {
                     app.tiviate.ui.components.RadioList(
                         graph, radioPid, favorites, current,
                         tune = { ch ->
