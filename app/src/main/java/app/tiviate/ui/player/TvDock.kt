@@ -238,7 +238,7 @@ fun TvDock(
                                 .focusRequester(requesters.getValue(item.tag))
                                 .onFocusChanged { if (it.isFocused) { focused = i; onFocusTag(item.tag) } },
                             onMore = onMore,
-                            onClose = if (restart != null) ({ runCatching { restartFocus.requestFocus() } }) else onClose,
+                            onClose = if (restart != null) ({ runCatching { restartFocus.requestFocus() }; Unit }) else onClose,
                         )
                     }
                 }
