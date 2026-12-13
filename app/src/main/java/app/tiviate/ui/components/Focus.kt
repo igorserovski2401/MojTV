@@ -63,7 +63,7 @@ fun FocusSurface(
     var focused by remember { mutableStateOf(false) }
     val sweep = remember { Animatable(-1f) }
     LaunchedEffect(focused) {
-        if (!plainFocus && focused && !touch && app.tiviate.ui.theme.ThemeState.animations) {
+        if (!plainFocus && focused && !touch && app.tiviate.ui.theme.ThemeState.animations && !app.tiviate.ui.theme.ThemeState.lite) {
             sweep.snapTo(-0.05f)
             sweep.animateTo(1.05f, tween(durationMillis = 640, easing = FastOutSlowInEasing))
         }
@@ -94,7 +94,12 @@ fun FocusSurface(
         // MojTv glass: a hairline rim at rest; focused, the rim catches the light and runs into the accent colour.
         border = ClickableSurfaceDefaults.border(
             border = if (plainFocus) Border.None else Border(BorderStroke(1.dp, Glass.RestRim), shape = shape),
-            focusedBorder = if (plainFocus || touch) Border.None else Border(BorderStroke(Tokens.FocusBorder, Glass.FocusRim), shape = shape),
+            // TV-05: a plain row's focus is the lens too (bright glass with a white edge), so it reads without colour.
+            focusedBorder = when {
+                touch -> Border.None
+                plainFocus -> Border(BorderStroke(1.dp, Glass.LensRim), shape = shape)
+                else -> Border(BorderStroke(Tokens.FocusBorder, Glass.FocusRim), shape = shape)
+            },
         ),
         // One soft shadow under the focused card only (the tvOS lift); none at rest, so lists stay cheap to draw.
         glow = ClickableSurfaceDefaults.glow(

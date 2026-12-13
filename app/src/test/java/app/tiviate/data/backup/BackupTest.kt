@@ -67,7 +67,7 @@ class BackupTest {
         settings.update { it.copy(activePlaylistId = pid, channelSort = ChannelSort.NAME, zoomPercent = 120, hiddenOptionCards = setOf("option_stats")) }
 
         val json = Backup(source, settings, "0.1.0").toJson(nowMs = 42)
-        assertEquals("Tiviate", JSONObject(json).getString("app"))
+        assertEquals("MojTv", JSONObject(json).getString("app")) // the app's own name (MojTv's backups still restore Tiviate's)
 
         val restored = newSettings()
         var reloaded = emptyList<Long>()

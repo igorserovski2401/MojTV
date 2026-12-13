@@ -40,6 +40,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import app.tiviate.ui.theme.glass
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -169,10 +170,17 @@ fun PlayerScreen() {
     }
     var lastInputAt by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
     val audioOnly by engine.audioOnly.collectAsStateWithLifecycle()
+    // TV-05c: ◀ ▶ change the station only on a real radio station (as the Radio group finds them), never on a TV
+    // channel whose picture simply isn't there yet.
+    val radioStation = audioOnly && current?.let { c ->
+        c.radio || c.groupName.orEmpty().contains("radio", ignoreCase = true) || c.groupName.orEmpty().contains("радио", ignoreCase = true) ||
+            c.name.startsWith("radio ", ignoreCase = true) || c.name.endsWith(" radio", ignoreCase = true) || c.name.endsWith(" FM") ||
+            c.name.startsWith("радио ", ignoreCase = true) || c.streamUrl.substringBefore('?').let { u -> u.endsWith(".mp3") || u.endsWith(".aac") || u.endsWith(".ogg") }
+    } == true
     // "Close the channel list and options after N s": an idle panel closes by itself.
     LaunchedEffect(overlay, settings.panelTimeoutSec, lastInputAt, playback.isPaused, audioOnly, category) {
-        val seconds = if (audioOnly && category == Category.Radio && overlay is Overlay.Panel) 30 else settings.panelTimeoutSec
-        if (seconds > 0 && (overlay is Overlay.Panel || overlay == Overlay.Options)) {
+        val seconds = if (overlay == Overlay.Dock || (category == Category.Radio && overlay is Overlay.Panel)) 0 else settings.panelTimeoutSec
+        if (seconds > 0 && (overlay is Overlay.Panel || overlay == Overlay.Options || overlay == Overlay.Dock || overlay == Overlay.Recent)) {
             delay(seconds * 1_000L)
             vm.close()
         }
@@ -205,7 +213,10 @@ fun PlayerScreen() {
     fun optionItems(subtitle: String): List<OptionItem> {
         fun pick(tag: String, kind: PickerKind) { vm.lastOptionTag = tag; vm.open(Overlay.Picker(kind)) }
         val ch = current
+        val restart = if (catchup == null) vm.restartable(ch) else null
         return listOfNotNull(
+            // TV-05: the programme on now from its beginning, first in the list when the archive has it.
+            restart?.let { p -> OptionItem("option_restart", t("Watch from the start"), p.title) { vm.lastOptionTag = "option_restart"; if (!vm.watchFromStart(ch)) vm.showToast(t("This programme isn't in the archive.")) } },
             if (!kidsProfile) OptionItem("option_vod", t("Movies & Series"), null) {
                 vm.close()
                 nav.push(Screen.Library)
@@ -306,6 +317,50 @@ fun PlayerScreen() {
         )
     }
 
+
+    // TV-05: the main menu's destinations in their standard order; only the ones this profile and playlist allow.
+    val tvProfile = (settings.upDownMode == UpDownMode.UP_RECENT_DOWN_MENU || settings.upDownMode == UpDownMode.TV_ZAP) && !phoneFullscreen
+    var optionsFromDock by remember { mutableStateOf(false) }
+    fun dockItems(): List<DockItem> = listOfNotNull(
+        DockItem(DockTags.LIVE, t("Live TV"), DockTags.icon(DockTags.LIVE)) { vm.lastDockTag = DockTags.LIVE; if (category == Category.Radio) { vm.selectCategory(Category.All); panelIndex = 0; vm.open(Overlay.Panel(false)) } else openPanel(categories = false) },
+        if (!kidsProfile) DockItem(DockTags.DISCOVER, t("Movies"), DockTags.icon(DockTags.DISCOVER)) { vm.close(); nav.push(Screen.LibraryAll(false, null, true)) } else null,
+        if (!kidsProfile) DockItem("series", t("Series"), DockTags.icon(DockTags.DISCOVER)) { vm.close(); nav.push(Screen.LibraryAll(true, null, true)) } else null,
+        if (settings.guideScreen || hasGuide) DockItem(DockTags.GUIDE, t("TV Guide"), DockTags.icon(DockTags.GUIDE)) { vm.close(); showGuide() } else null,
+        DockItem("favorites", t("Favorites"), DockTags.icon(DockTags.LIVE)) { browsing = null; panelIndex = 0; vm.selectCategory(Category.Favorites); vm.open(Overlay.Panel(false)) },
+        DockItem("search", t("Search"), DockTags.icon(DockTags.LIVE)) { vm.close(); nav.push(Screen.Search) },
+        if (!settings.favoritesOnly) DockItem(DockTags.RADIO, t("Radio"), DockTags.icon(DockTags.RADIO)) {
+            vm.lastDockTag = DockTags.RADIO
+            browsing = null
+            panelIndex = 0
+            vm.selectCategory(Category.Radio)
+            vm.open(Overlay.Panel(false))
+        } else null,
+        if (settings.showSports) DockItem("sports", t("Sports"), DockTags.icon(DockTags.LIVE)) { vm.close(); nav.push(Screen.Sports) } else null,
+        DockItem("groups", t("Groups"), DockTags.icon(DockTags.LIVE)) { openPanel(categories = true) },
+        if (!settings.favoritesOnly) DockItem("recent", t("Recent"), DockTags.icon(DockTags.LIVE)) { browsing = null; panelIndex = 0; vm.selectCategory(Category.Recent); vm.open(Overlay.Panel(false)) } else null,
+        if (!kidsProfile) DockItem("profiles", t("Profiles"), DockTags.icon(DockTags.SETTINGS)) { vm.close(); app.tiviate.ui.settings.settingsOnProfiles(); nav.push(Screen.Settings) } else null,
+        if (!kidsProfile) DockItem(DockTags.LIBRARY, t("Recordings"), DockTags.icon(DockTags.LIBRARY)) { vm.lastDockTag = DockTags.LIBRARY; vm.close(); nav.push(Screen.Recordings) } else null,
+        DockItem(DockTags.SETTINGS, t("Settings"), DockTags.icon(DockTags.SETTINGS)) { vm.lastDockTag = DockTags.SETTINGS; vm.close(); nav.push(Screen.Settings) },
+    )
+    var coachShown by remember { mutableStateOf(false) }
+    // Showing and hiding are two effects: whatever restarts the first (a settings save, a re-tune), the hint still
+    // goes away after nine seconds.
+    LaunchedEffect(tvProfile, current != null) {
+        if (!graph.settings.latest.coachSeen && tvProfile && current != null) {
+            kotlinx.coroutines.delay(1_500)
+            coachShown = true
+            graph.settings.update { it.copy(coachSeen = true) }
+        }
+    }
+    LaunchedEffect(coachShown) {
+        if (coachShown) {
+            kotlinx.coroutines.delay(9_000)
+            coachShown = false
+        }
+    }
+    val recent by androidx.compose.runtime.produceState(emptyList<app.tiviate.data.db.ChannelEntity>(), current?.id, overlay == Overlay.Recent) {
+        if (overlay == Overlay.Recent) value = vm.recentChannels(current?.id)
+    }
 
     // Settings → Remote buttons: an action of the viewer's for a button.
     fun runAction(action: String) {
@@ -412,22 +467,31 @@ fun PlayerScreen() {
                             else -> vm.open(Overlay.Options)
                         }
                     }
-                    KeyAction.Long -> vm.open(Overlay.Options)
+                    // The TV profile: a long OK opens the main menu (its ↓ leads on to the quick options).
+                    KeyAction.Long -> if (tvProfile) vm.open(Overlay.Dock) else { optionsFromDock = false; vm.open(Overlay.Options) }
                     KeyAction.None -> Unit
                 }
                 return true
             }
             // "Swap channel up and down" (Settings) turns these the other way round.
-            AndroidKeyEvent.KEYCODE_DPAD_UP, AndroidKeyEvent.KEYCODE_CHANNEL_UP, AndroidKeyEvent.KEYCODE_PAGE_UP -> {
+            // TV-05 standard profile: Up shows the channels watched last (CH+ still zaps).
+            AndroidKeyEvent.KEYCODE_DPAD_UP -> {
+                if (settings.upDownMode == UpDownMode.UP_RECENT_DOWN_MENU) {
+                    if (down && native.repeatCount == 0) vm.open(Overlay.Recent)
+                } else if (down && native.repeatCount % 3 == 0) vm.zap(forward = !settings.invertChannelKeys)
+                return true
+            }
+            AndroidKeyEvent.KEYCODE_CHANNEL_UP, AndroidKeyEvent.KEYCODE_PAGE_UP -> {
                 if (down && native.repeatCount % 3 == 0) vm.zap(forward = !settings.invertChannelKeys)
                 return true
             }
             // Down opens the options (owner's choice); with "Up/Down change channel" it zaps back instead.
             AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (settings.upDownMode == UpDownMode.ZAP) {
+                if (settings.upDownMode == UpDownMode.ZAP || settings.upDownMode == UpDownMode.TV_ZAP) {
                     if (down && native.repeatCount % 3 == 0) vm.zap(forward = settings.invertChannelKeys)
                 } else if (down && native.repeatCount == 0) {
-                    vm.open(Overlay.Options)
+                    // TV-05: Down opens the main menu; its Down leads on to the quick options.
+                    if (tvProfile) vm.open(Overlay.Dock) else { optionsFromDock = false; vm.open(Overlay.Options) }
                 }
                 return true
             }
@@ -439,10 +503,17 @@ fun PlayerScreen() {
             AndroidKeyEvent.KEYCODE_DPAD_LEFT -> {
                 when {
                     settings.leftRightZap -> if (down && native.repeatCount % 3 == 0) vm.zap(forward = false)
+                    // TV-05: on a radio station (no tracks to skip) Left/Right change the station.
+                    radioStation && catchup == null -> if (down && native.repeatCount % 3 == 0) vm.zap(forward = false)
                     !down -> Unit
                     // In the archive Left/Right skip back and ahead (GitHub #53); the channel list and guide are in the options.
                     (catchup != null || (settings.liveSeekKeys && settings.liveRewind)) && engine.seekInfo() != null -> scrubKey(native, forward = false)
                     overlay == Overlay.Banner && vm.canPeek -> vm.peek(forward = false)
+                    // TV-05c: rewinding is on but this channel can't be rewound (yet): say why, rather than open the list.
+                    // A second ◀ within a few seconds opens the channel list as before.
+                    catchup == null && settings.liveSeekKeys && settings.liveRewind && !radioStation && engine.rewindBlocker() != null &&
+                        native.eventTime - RewindHint.shownAt > 4_000 ->
+                        if (native.repeatCount == 0) { RewindHint.shownAt = native.eventTime; vm.showToast(engine.rewindBlocker()!!) }
                     // The channel list first; Left again opens the categories.
                     else -> openPanel(categories = false)
                 }
@@ -454,6 +525,7 @@ fun PlayerScreen() {
                 val right = native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT
                 when {
                     right && settings.leftRightZap -> if (down && native.repeatCount % 3 == 0) vm.zap(forward = true)
+                    right && radioStation && catchup == null -> if (down && native.repeatCount % 3 == 0) vm.zap(forward = true)
                     !down -> Unit
                     right && (catchup != null || (settings.liveSeekKeys && settings.liveRewind)) && engine.seekInfo() != null -> scrubKey(native, forward = true)
                     right && overlay == Overlay.Banner && vm.canPeek -> vm.peek(forward = true)
@@ -461,7 +533,8 @@ fun PlayerScreen() {
                 }
                 return true
             }
-            AndroidKeyEvent.KEYCODE_MENU, AndroidKeyEvent.KEYCODE_SETTINGS -> { if (down) vm.open(Overlay.Options); return true }
+            // TV-05c: the Menu key opens the main menu on the TV profile (its ↓ still leads to the quick options).
+            AndroidKeyEvent.KEYCODE_MENU, AndroidKeyEvent.KEYCODE_SETTINGS -> { if (down) { if (tvProfile) vm.open(Overlay.Dock) else vm.open(Overlay.Options) }; return true }
             AndroidKeyEvent.KEYCODE_INFO -> { if (down) vm.showInfo(); return true }
             AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, AndroidKeyEvent.KEYCODE_MEDIA_PLAY, AndroidKeyEvent.KEYCODE_MEDIA_PAUSE -> {
                 if (down) {
@@ -596,9 +669,12 @@ fun PlayerScreen() {
             scrubTarget != null -> cancelScrub()
             sheet != null -> sheet = null
             overlay is Overlay.Picker -> vm.open(Overlay.Options)
+            overlay == Overlay.Options && optionsFromDock -> { optionsFromDock = false; vm.open(Overlay.Dock) }
             !inFullscreen -> vm.close()
             overlay == Overlay.Banner -> vm.close()
             phoneFullscreen -> leaveFullscreen()
+            // TV profile: Back jumps to the channel watched before (Home leaves the app, as on any Google TV app).
+            settings.backToPrevious && tvProfile && graph.player.previous.value != null -> vm.previousChannel()
             settings.guideScreen -> nav.push(Screen.Guide)
             !settings.confirmExit || SystemClock.uptimeMillis() - lastBackAt < 2_000 -> (context as? Activity)?.finish()
             else -> {
@@ -672,10 +748,10 @@ fun PlayerScreen() {
                 val shows = rewindGuide.filter { it.epgRef == guideRef }
                 val label = shows.firstOrNull { at >= it.startMs && at < it.stopMs }?.title ?: current?.name
                 val marks = shows.map { it.startMs - origin }.filter { it > 0L && it < info.durationMs }
-                ScrubOverlay(info, target, catchup?.let { it.startMs to it.stopMs }, label, boundaries = marks)
-                if (settings.seekPictures && !audioOnly) {
-                    SeekPicture(engine, scrubInputAt, Modifier.align(Alignment.BottomCenter).padding(bottom = 198.dp))
-                }
+                ScrubOverlay(
+                    info, target, catchup?.let { it.startMs to it.stopMs }, label, boundaries = marks,
+                    preview = if (settings.seekPictures && !audioOnly) ({ SeekPicture(engine, scrubInputAt, Modifier.fillMaxSize()) }) else null,
+                )
             }
         }
         if (recordingNow != null && inFullscreen) {
@@ -704,13 +780,15 @@ fun PlayerScreen() {
         if (overlay == Overlay.Banner && settings.clockCorner == app.tiviate.data.ClockCorner.OFF && !inPip) {
             app.tiviate.ui.components.Clock(
                 androidx.compose.ui.text.TextStyle(color = androidx.compose.ui.graphics.Color.White, fontSize = app.tiviate.ui.theme.Tokens.HeadingSize),
+                // TV-05: the clock on a small glass pill.
                 Modifier.align(Alignment.TopEnd).padding(24.dp)
-                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.58f), app.tiviate.ui.theme.Tokens.SmallShape)
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .glass(app.tiviate.ui.theme.Glass.ChipShape, strong = true)
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
             )
         }
         when (val o = overlay) {
-            Overlay.None -> Unit
+            // TV-05: the remote's keys, once, the first time a channel plays (it takes no key).
+            Overlay.None -> if (coachShown) RemoteCoach(settings.upDownMode, settings.backToPrevious && tvProfile)
             Overlay.Banner -> bannerChannel?.let {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
                     ZapBanner(
@@ -722,12 +800,28 @@ fun PlayerScreen() {
                         }
                             ?: if (settings.showPlaylistAndGroup) listOfNotNull(playlist?.name, it.groupName?.let { name -> app.tiviate.ui.groupLabel(name) }).joinToString("  ·  ") else null,
                         above = { SeekBar(engine, interactive = false, span = catchup?.let { it.startMs to it.stopMs }) },
+                        restartHint = if (tvProfile && catchup == null && vm.restartable(it) != null) (if (settings.upDownMode == UpDownMode.TV_ZAP) t("From the start: hold OK") else t("From the start: ↓ menu")) else null,
                         inCatchup = catchup != null,
                         number = bannerPlace,
                     )
                 }
             }
             is Overlay.Panel -> {
+                val radioPid = playlist?.id
+                if (radioPid != null && category == Category.Radio && !o.categoriesFocused && !settings.favoritesOnly && formFactor == app.tiviate.ui.FormFactor.TV) {
+                    app.tiviate.ui.components.RadioList(
+                        graph, radioPid, favorites, current,
+                        tune = { ch ->
+                            when {
+                                ch.id == current?.id -> vm.close()
+                                settings.alwaysExternalPlayer -> if (!ExternalPlayer.open(context, ch.streamUrl, ch.name)) vm.showToast(t("No other video player is installed"))
+                                else -> { vm.tune(ch); if (!settings.stayOnList) vm.close() }
+                            }
+                        },
+                        favorite = vm::toggleFavorite,
+                        menu = { vm.open(Overlay.Dock) }
+                    )
+                } else {
                 val items = vm.channels.collectAsLazyPagingItems()
                 ChannelPanel(
                     channels = items,
@@ -781,6 +875,7 @@ fun PlayerScreen() {
                         }
                     },
                     onOpenRail = { vm.open(Overlay.Panel(categoriesFocused = true)) },
+                    onMenu = if (tvProfile) ({ vm.open(Overlay.Dock) }) else null,
                     onCloseRail = {
                         // Right straight after moving to a group: show that group (the debounce hadn't fired yet).
                         val c = browsing
@@ -824,7 +919,33 @@ fun PlayerScreen() {
                         }
                     },
                 )
+                }
             }
+            Overlay.Dock -> {
+                val ch = current
+                TvDock(
+                    channel = ch,
+                    info = ch?.epgRef?.let(vm.nowNext::get),
+                    items = dockItems(),
+                    restart = if (catchup == null && vm.restartable(ch) != null) ({ if (!vm.watchFromStart(ch)) vm.showToast(t("This programme isn't in the archive.")) }) else null,
+                    focusTag = vm.lastDockTag,
+                    requestInfo = { ref -> vm.loadNowNext(listOf(ref)) },
+                    onFocusTag = { vm.lastDockTag = it },
+                    onMore = { optionsFromDock = true; vm.open(Overlay.Options) },
+                    onClose = { vm.close() },
+                    showNumber = settings.showChannelNumbers,
+                    inCatchup = catchup != null,
+                    number = bannerPlace.takeIf { ch?.id == bannerChannel?.id },
+                )
+            }
+            Overlay.Recent -> RecentChannels(
+                channels = recent,
+                nowNext = vm.nowNext,
+                requestInfo = vm::loadNowNext,
+                favorites = favorites,
+                showNumbers = settings.showChannelNumbers,
+                onTune = { ch -> vm.close(); vm.playEarlier(ch) },
+            )
             Overlay.Options -> {
                 val ch = current
                 val subtitle = remember(playback.channelKey, overlay) { engine.textTracks().firstOrNull { it.selected }?.label ?: t("Off") }
@@ -842,8 +963,10 @@ fun PlayerScreen() {
                     inCatchup = catchup != null,
                     number = bannerPlace.takeIf { ch?.id == bannerChannel?.id },
                     options = optionItems(subtitle).filter { (if (it.tag.startsWith("option_recent_")) "option_previous" else it.tag) !in settings.hiddenOptionCards }
+                        .filter { !tvProfile || it.tag !in DockTags.NAVIGATION_OPTIONS }
                         .sortedBy { optionOrder(settings.optionCards, it.tag) },
                     wrap = settings.wrapLists,
+                    title = if (tvProfile) t("Quick options") else null,
                     source = if (settings.showPlaylistAndGroup) listOfNotNull(playlist?.name, ch?.groupName?.let { name -> app.tiviate.ui.groupLabel(name) }).joinToString("  ·  ").ifEmpty { null } else null,
                 )
             }
@@ -988,6 +1111,7 @@ fun PlayerScreen() {
                 onRetry = { graph.player.retry() },
                 onNext = { vm.zap(forward = true) },
                 onExternal = { current?.let { if (!ExternalPlayer.open(context, it.streamUrl, it.name)) vm.showToast(t("No other video player is installed")) } },
+                onCheckLogin = { nav.push(Screen.Settings) },
             )
         }
         sheet?.let { t -> ChannelSheet(t, onClose = { sheet = null }, onMessage = vm::showToast) }
@@ -1157,3 +1281,6 @@ internal fun Modifier.sideSwipes(sides: Boolean, onLevel: (Pair<Int, Float>) -> 
 
 /** MojTv: the "Left rewinds" hint shows once per run of the app. */
 internal object ScrubHint { @Volatile var shown = false }
+
+/** TV-05c: when the reason a channel can't be rewound was last shown (a second ◀ then opens the list). */
+private object RewindHint { var shownAt = 0L }

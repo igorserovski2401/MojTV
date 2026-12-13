@@ -37,6 +37,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
@@ -236,11 +238,16 @@ internal fun seriesParts(s: SeriesEntity) = listOfNotNull(s.year, s.genre)
 
 @Composable
 internal fun Chip(label: String, selected: Boolean, tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    // TV-05: the category in use is a filled pill with a line under its name; the keyboard focus is the lens.
     FocusSurface(
         onClick = onClick, modifier = modifier.testTag(tag), shape = Tokens.PillShape, scale = 1.04f,
-        container = if (selected) Tokens.Selected else Tokens.Surface,
+        container = if (selected) androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent,
     ) {
-        Text(label, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp), maxLines = 1, style = TextStyle(color = if (selected) Tokens.Cyan else Tokens.Text, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.Medium))
+        androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 18.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(label, maxLines = 1, style = TextStyle(color = Tokens.Text, fontSize = 17.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal))
+            androidx.compose.foundation.layout.Spacer(Modifier.height(3.dp))
+            Box(Modifier.width(if (selected) 22.dp else 0.dp).height(2.dp).background(Tokens.Text))
+        }
     }
 }
 

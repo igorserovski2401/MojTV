@@ -9,6 +9,22 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.ui.platform.testTag
+import androidx.tv.material3.Icon
+import app.tiviate.ui.theme.Glass
+import app.tiviate.ui.theme.glass
+import app.tiviate.ui.theme.glassLens
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -34,8 +50,7 @@ internal fun SeekPicture(engine: Media3Engine, stamp: Long, modifier: Modifier) 
     var image by remember(engine, stamp) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(engine, stamp) { image = engine.seekPicture() }
     image?.let {
-        Image(it.asImageBitmap(), null, modifier.width(176.dp).height(99.dp).clip(Tokens.SmallShape),
-            contentScale = ContentScale.Fit)
+        Image(it.asImageBitmap(), null, modifier.clip(Tokens.SmallShape).border(1.dp, Glass.LensRim, Tokens.SmallShape), contentScale = ContentScale.Crop)
     }
 }
 
@@ -72,31 +87,61 @@ internal fun RadioNowPlaying(engine: Media3Engine, station: ChannelEntity, input
     LaunchedEffect(station.id, input, fullscreen) {
         if (fullscreen) { delay(120_000); dim = true }
     }
-    val tint = remember(cover) {
-        cover?.let { Color(it.getPixel(it.width / 2, it.height / 2)).copy(alpha = 0.22f) } ?: Tokens.Surface
+    // TV-05: a calm background in the cover's own colours (two soft glows); without a cover, a neutral night.
+    val glows = remember(cover) {
+        cover?.let {
+            val a = Color(it.getPixel(it.width / 3, it.height / 3))
+            val b = Color(it.getPixel(it.width * 2 / 3, it.height * 2 / 3))
+            a.copy(alpha = 0.42f) to b.copy(alpha = 0.34f)
+        } ?: (Color(0xFF3A2A4A).copy(alpha = 0.45f) to Color(0xFF1E2A44).copy(alpha = 0.4f))
     }
-    Box(Modifier.fillMaxSize().background(Tokens.Background)
-        .background(Brush.horizontalGradient(listOf(tint, Color.Transparent))), contentAlignment = Alignment.Center) {
-        Row(Modifier.fillMaxWidth(0.82f), horizontalArrangement = Arrangement.spacedBy(36.dp),
-            verticalAlignment = Alignment.CenterVertically) {
+    Box(
+        Modifier.fillMaxSize().background(Tokens.Background).drawBehind {
+            drawRect(Brush.radialGradient(listOf(glows.first, Color.Transparent), center = Offset(size.width * 0.25f, size.height * 0.35f), radius = size.width * 0.55f))
+            drawRect(Brush.radialGradient(listOf(glows.second, Color.Transparent), center = Offset(size.width * 0.85f, size.height * 0.85f), radius = size.width * 0.6f))
+        }.testTag("radio_now_playing"),
+        contentAlignment = Alignment.Center,
+    ) {
+        app.tiviate.ui.components.Wave(true)
+        Row(Modifier.fillMaxWidth(0.84f), horizontalArrangement = Arrangement.spacedBy(48.dp), verticalAlignment = Alignment.CenterVertically) {
             val picture = cover
-            if (picture == null) Box(Modifier.size(202.dp), contentAlignment = Alignment.Center) {
-                ChannelLogo(station, 146.dp)
-            } else Image(picture.asImageBitmap(), null, Modifier.size(202.dp).clip(Tokens.SmallShape), contentScale = ContentScale.Crop)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text(if (playing) "▶  " + t("Radio") else t("Radio"),
-                    style = TextStyle(color = if (playing) Tokens.Live else Tokens.TextSecondary, fontSize = Tokens.BodySize))
-                Text(station.name, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.HeadingSize),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(title.ifBlank { station.groupName?.let { app.tiviate.ui.groupLabel(it) } ?: t("Radio") }, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(color = Tokens.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold))
+            val frame = RoundedCornerShape(28.dp)
+            if (picture == null) Box(Modifier.size(260.dp).glass(frame).testTag("radio_logo"), contentAlignment = Alignment.Center) {
+                ChannelLogo(station, 170.dp)
+            } else Image(
+                picture.asImageBitmap(), null,
+                Modifier.size(260.dp).clip(frame).border(1.dp, Glass.LensRim, frame).testTag("radio_cover"),
+                contentScale = ContentScale.Crop,
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(t("Radio"), style = TextStyle(color = Tokens.Text, fontSize = 18.sp, fontWeight = FontWeight.Medium))
+                    Box(Modifier.size(5.dp).background(if (playing) Tokens.Live else Tokens.TextSecondary, CircleShape))
+                    Text(station.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.TextSecondary, fontSize = 18.sp))
+                }
+                // Only this station's own metadata (the engine clears it on every switch): nothing left from the last one.
+                Text(title.ifBlank { station.name }, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("radio_title"),
+                    style = TextStyle(color = Tokens.Text, fontSize = 46.sp, lineHeight = 50.sp, fontWeight = FontWeight.Bold))
                 if (artist.isNotBlank()) Text(artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize))
+                    style = TextStyle(color = Tokens.TextSecondary, fontSize = 24.sp))
+                Spacer(Modifier.height(18.dp))
+                // ◀ ▶ change the station (a radio stream has no tracks to skip); the middle shows play / pause.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(34.dp)) {
+                    Icon(Icons.Rounded.SkipPrevious, contentDescription = t("Previous channel"), tint = Tokens.Text, modifier = Modifier.size(38.dp))
+                    Box(Modifier.size(72.dp).glassLens(CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = if (playing) t("Pause") else t("Play"), tint = Tokens.Text, modifier = Modifier.size(36.dp))
+                    }
+                    Icon(Icons.Rounded.SkipNext, contentDescription = t("Next channel"), tint = Tokens.Text, modifier = Modifier.size(38.dp))
+                }
                 if (tracks.size > 1) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(t("Recently played"), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
-                    tracks.drop(1).forEach { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize)) }
+                    Spacer(Modifier.height(18.dp))
+                    Text(t("Recently played"), style = TextStyle(color = Tokens.TextSecondary, fontSize = 16.sp))
+                    tracks.drop(1).forEach {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Tokens.TextSecondary, modifier = Modifier.size(18.dp))
+                            Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = 17.sp))
+                        }
+                    }
                 }
             }
         }

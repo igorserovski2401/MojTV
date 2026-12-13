@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -52,6 +54,8 @@ fun ZapBanner(
     /** The seek bar, drawn right above the channel info inside the fade: above the whole banner it floated over the
      *  fade's empty top, mid-screen on a phone held sideways (owner, 3 Dec). */
     above: @Composable () -> Unit = {},
+    /** TV-05: the archive has this programme's beginning: the banner says how to watch it from the start. */
+    restartHint: String? = null,
 ) {
     LaunchedEffect(channel.epgRef) { channel.epgRef?.let(requestInfo) }
     val now = rememberNow()
@@ -60,15 +64,59 @@ fun ZapBanner(
         kotlinx.coroutines.delay(420)
         settled.value = true
     }
+    // TV-05: one compact glass banner low on the screen, so a score in a top corner stays free (and the picture too).
+    // One progress line only: the programme's, or in a catch-up the playback position (never both).
     Column(
         modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))))
-            .padding(start = Tokens.SafeMargin, end = Tokens.SafeMargin, top = 60.dp, bottom = 26.dp)
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))))
+            .padding(start = Tokens.SafeMargin, end = Tokens.SafeMargin, top = 40.dp, bottom = 18.dp)
             .testTag("zap_banner"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (settled.value) above()
-        ChannelInfo(channel, info, playback, showNumber, now, source, inCatchup, number, settled.value)
+        if (settled.value && inCatchup) above()
+        ZapCard(channel, info, showNumber, now, source, inCatchup, number, restartHint)
+    }
+}
+
+@Composable
+private fun ZapCard(channel: ChannelEntity, info: NowNext?, showNumber: Boolean, now: Long, source: String?, inCatchup: Boolean, number: Int?, restartHint: String?) {
+    Row(
+        Modifier.fillMaxWidth().glassEnter(rise = 10.dp).glass(androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
+            .padding(horizontal = 22.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        ChannelLogo(channel, 52.dp)
+        val current = info?.now
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val prefix = if (showNumber) "${number ?: channel.number}   " else ""
+                Text(prefix + channel.name.uppercase(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                    style = TextStyle(color = Tokens.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp))
+                LiveMark(inCatchup)
+                restartHint?.let {
+                    Text("↺  $it", maxLines = 1, modifier = Modifier.testTag("zap_restart_hint"),
+                        style = TextStyle(color = Tokens.TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+                }
+            }
+            source?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize)) }
+            Text(current?.title ?: channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = TextStyle(color = Tokens.Text, fontSize = 26.sp, fontWeight = FontWeight.Bold))
+            if (current != null && !inCatchup) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(formatTime(current.startMs), style = TextStyle(color = Tokens.Text, fontSize = 14.sp))
+                    LineProgress(progressOf(current.startMs, current.stopMs, now), Modifier.weight(1f))
+                    Text(formatTime(current.stopMs), style = TextStyle(color = Tokens.Text, fontSize = 14.sp))
+                }
+            }
+        }
+        info?.next?.takeIf { !inCatchup }?.let { next ->
+            Box(Modifier.width(1.dp).height(58.dp).background(Color.White.copy(alpha = 0.22f)))
+            Column(Modifier.width(190.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(t("Up next") + "  " + formatTime(next.startMs), style = TextStyle(color = Tokens.TextSecondary, fontSize = 13.sp))
+                Text(next.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold))
+            }
+        }
     }
 }
 

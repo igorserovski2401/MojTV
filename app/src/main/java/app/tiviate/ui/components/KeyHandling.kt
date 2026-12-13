@@ -22,7 +22,8 @@ class LongPressDetector(private val thresholdMs: Long = 500) {
                 downAt = event.eventTime
                 longFired = false
                 KeyAction.None
-            } else if (!longFired && downAt >= 0 && event.eventTime - downAt >= thresholdMs) {
+            // Held long enough, or the system marks the repeat as the long press (its own long-press time, e.g. 400 ms).
+            } else if (!longFired && downAt >= 0 && (event.eventTime - downAt >= thresholdMs || event.isLongPress)) {
                 longFired = true
                 KeyAction.Long
             } else {

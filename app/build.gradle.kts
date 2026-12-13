@@ -16,12 +16,12 @@ android {
     // (com.amitdevstudio.couchwave, kept from its first name, Couchwave TV), targeting Android 16 as new Play apps must.
     val play = project.hasProperty("play")
     defaultConfig {
-        applicationId = if (play) "com.amitdevstudio.couchwave" else if (project.hasProperty("tvTest")) "de.serovski.mojtv.tvtest" else "de.serovski.mojtv"
+        applicationId = if (play) "com.amitdevstudio.couchwave" else if (project.hasProperty("tvTest")) "de.serovski.mojtv.glasstest" else "de.serovski.mojtv"
         minSdk = 24
         targetSdk = if (play) 36 else 35
-        versionCode = if (play) 49 else 50
-        versionName = if (play) "1.2.3" else "0.9.1-TV02"
-        resValue("string", "app_name", if (play) "TVphile" else if (project.hasProperty("tvTest")) "MojTV Test" else "MojTv")
+        versionCode = if (play) 49 else 56
+        versionName = if (play) "1.2.3" else "0.9.4-Glass2"
+        resValue("string", "app_name", if (play) "TVphile" else if (project.hasProperty("tvTest")) "MojTV Glass" else "MojTv")
         testInstrumentationRunner = "app.tiviate.TiviateTestRunner"
         // Each instrumented test runs in a fresh process with cleared app data.
         testInstrumentationRunnerArguments["clearPackageData"] = "true"
@@ -62,7 +62,9 @@ android {
     buildTypes {
         release {
             // MojTv: without a keystore.properties the release build is signed with the debug key, so it installs as is.
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // TV-05: a real release needs keystore.properties. Only the test build (-PtvTest, its own app id) may fall back
+            // to the debug key; otherwise the release stays unsigned, so no release ever goes out with the debug key.
+            signingConfig = signingConfigs.findByName("release") ?: if (project.hasProperty("tvTest")) signingConfigs.getByName("debug") else null
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

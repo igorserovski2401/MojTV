@@ -23,7 +23,7 @@ class RetryPolicy(private val delaysMs: List<Long> = listOf(1_000, 2_000, 4_000,
 enum class PlaybackIssue(val title: String, val body: String, val retry: RetryPolicy, val longRetry: Boolean = false) {
     CHANNEL_UNAVAILABLE(
         "This channel isn't available right now",
-        "Your provider couldn't start this channel. It is probably down at the provider's end — other channels should still play.",
+        "Your provider couldn't start this channel. It is probably down at the provider's end — other channels should still play. Try again in a moment, or watch another channel.",
         RetryPolicy(listOf(1_000, 3_000)),
     ),
     ACCOUNT_BUSY(
@@ -34,7 +34,7 @@ enum class PlaybackIssue(val title: String, val body: String, val retry: RetryPo
     ),
     ACCESS_DENIED(
         "Your provider denied access",
-        "Your subscription may have expired, or this channel isn't part of your package.",
+        "Your subscription may have expired, or this channel isn't part of your package. Check your login in Settings › Playlists, or ask your provider.",
         RetryPolicy(listOf(2_000)),
     ),
     NO_CONNECTION(
@@ -54,7 +54,7 @@ enum class PlaybackIssue(val title: String, val body: String, val retry: RetryPo
     ),
     UNKNOWN(
         "Playback stopped",
-        "Something went wrong while playing this channel.",
+        "Something went wrong while playing this channel. Try again or watch another channel. If it keeps happening, send the logs from Settings › About.",
         RetryPolicy(),
     ),
     ;

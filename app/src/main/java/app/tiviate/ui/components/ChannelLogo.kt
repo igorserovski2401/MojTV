@@ -45,7 +45,7 @@ fun logoCandidates(
     // "Prefer the guide's channel logos": each source in turn, so a playlist logo that loaded before doesn't hide the guide's.
     else (LogoUrls.order(imageCandidates(channel.logoFallback)) + LogoUrls.order(imageCandidates(channel.logoUrl))).distinct()) +
     // MojTv: the online collection last, for channels without a logo or with a broken one.
-    listOfNotNull(OnlineLogos.find(channel, online))).distinct()
+    OnlineLogos.findAll(channel, online)).distinct()
 
 /**
  * Which logo links work, for this run of the app: the one that loaded is tried first next time and

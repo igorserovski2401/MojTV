@@ -39,6 +39,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -672,11 +674,12 @@ private fun FocusDetails(block: FocusBlock?, channelName: String?, now: Long, mo
     val p = block?.programme
     Row(modifier.fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            channelName?.let { Text(it, style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold)) }
-            Text(p?.title ?: t("No programme information"), maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold))
+            // TV-05: the page's name, then the focused programme big, its channel and time beneath.
+            Text(t("TV Guide"), modifier = Modifier.testTag("guide_heading"), style = TextStyle(color = Tokens.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold))
+            Text(p?.title ?: t("No programme information"), maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold))
             if (block != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${formatTime(block.startMs)} – ${formatTime(block.stopMs)}" + (p?.episode?.let { "  ·  $it" } ?: ""), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize))
+                    Text(listOfNotNull(channelName, "${formatTime(block.startMs)} – ${formatTime(block.stopMs)}", p?.episode).joinToString("   "), style = TextStyle(color = Tokens.Text, fontSize = 17.sp))
                     if (p?.isNew == true) app.tiviate.ui.components.NewBadge()
                 }
                 if (block.startMs <= now && now < block.stopMs) {
@@ -689,7 +692,7 @@ private fun FocusDetails(block: FocusBlock?, channelName: String?, now: Long, mo
             p?.description?.takeIf { description }?.let { Text(it, maxLines = 4, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.CaptionSize)) }
         }
         p?.iconUrl?.let { url ->
-            RemoteImage(url, contentScale = ContentScale.Crop, modifier = Modifier.width(240.dp).aspectRatio(16f / 9f).background(Tokens.Raised, Tokens.SmallShape))
+            RemoteImage(url, contentScale = ContentScale.Crop, modifier = Modifier.width(300.dp).aspectRatio(16f / 9f).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(Tokens.Raised))
         }
     }
 }

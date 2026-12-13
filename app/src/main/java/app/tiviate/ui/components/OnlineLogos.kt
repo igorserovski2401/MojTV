@@ -11,6 +11,10 @@ import app.tiviate.data.db.ChannelEntity
  * tv-logo/tv-logos collection (Serbia, Croatia, Slovenia, Albania, Germany, Austria, Switzerland, UK, international…)
  * is listed in assets/logos/index.txt; a channel's name is matched to a file name ("RS: RTS 1 HD" → rts1-rs.png)
  * and the picture comes from the jsDelivr CDN. Tried last, after the playlist's and the guide's own logos.
+ *
+ * TV-05c: tv-logos has no Bosnia, Montenegro, North Macedonia or Kosovo, and misses many Serbian and Croatian
+ * channels. assets/logos/iptvorg.tsv adds the iptv-org database (public domain) for the Balkans and German-speaking
+ * countries: names and alternative names with each channel's logo link. Its entries come after tv-logos' own.
  */
 object OnlineLogos {
     private const val BASE = "https://cdn.jsdelivr.net/gh/tv-logo/tv-logos@main/"
@@ -31,12 +35,13 @@ object OnlineLogos {
         Thread {
             runCatching {
                 val lines = app.assets.open("logos/index.txt").bufferedReader().use { r -> r.readLines() }.map { it.trim() }.filter { it.endsWith(".png") }
-                byKey = build(lines)
+                val extra = runCatching { app.assets.open("logos/iptvorg.tsv").bufferedReader().use { r -> r.readLines() } }.getOrDefault(emptyList())
+                byKey = build(lines, extra)
             }
         }.apply { isDaemon = true; name = "MojTv-logos" }.start()
     }
 
-    fun build(lines: List<String>): Map<String, List<String>> {
+    fun build(lines: List<String>, extra: List<String> = emptyList()): Map<String, List<String>> {
         val map = LinkedHashMap<String, MutableList<String>>()
         for (iconPass in listOf(false, true)) {
             for (path in lines) {
@@ -45,34 +50,55 @@ object OnlineLogos {
                 for (k in keys) map.getOrPut(k) { mutableListOf() }.add(path)
             }
         }
+        // "folder<TAB>link<TAB>name|other name": kept as countries/<folder>/|<link>, so the country hint still picks.
+        for (line in extra) {
+            if (line.startsWith("#")) continue
+            val parts = line.split('\t')
+            if (parts.size < 3 || !parts[1].startsWith("https://")) continue
+            val entry = "countries/${parts[0]}/|${parts[1]}"
+            for (name in parts[2].split('|')) for (k in channelKeys(name).take(2)) {
+                val list = map.getOrPut(k) { mutableListOf() }
+                if (entry !in list) list.add(entry)
+            }
+        }
         return map
     }
 
+    private fun link(path: String): String = if (path.contains("/|")) path.substringAfter("/|") else BASE + path
+
     /** The logo link for [channel], or null when the collection has none. */
-    fun find(channel: ChannelEntity, index: Map<String, List<String>> = byKey): String? {
-        if (!enabled || index.isEmpty()) return null
+    fun find(channel: ChannelEntity, index: Map<String, List<String>> = byKey): String? = findAll(channel, index).firstOrNull()
+
+    /** Up to two links for [channel], best first: a second source is tried when the first doesn't load (TV-05c). */
+    fun findAll(channel: ChannelEntity, index: Map<String, List<String>> = byKey): List<String> {
+        if (!enabled || index.isEmpty()) return emptyList()
         val names = listOfNotNull(channel.name, channel.tvgName).filter { it.isNotBlank() }
         val country = countryHint(listOfNotNull(channel.name, channel.tvgName, channel.groupName).joinToString(" "))
         for (name in names) {
             for (key in channelKeys(name)) {
                 val paths = index[key] ?: continue
-                val best = country?.let { c -> paths.firstOrNull { it.startsWith("countries/$c/") } } ?: paths.first()
-                return BASE + best
+                val ordered = country?.let { c -> paths.sortedBy { !it.startsWith("countries/$c/") } } ?: paths
+                // One from tv-logos and one from the database, when both have the channel.
+                val firstOwn = ordered.firstOrNull { !it.contains("/|") }
+                val firstDb = ordered.firstOrNull { it.contains("/|") }
+                return listOfNotNull(ordered.first(), firstOwn, firstDb).distinct().take(2).map(::link)
             }
         }
-        return null
+        return emptyList()
     }
 
     private val QUALITY = setOf("hd", "fhd", "uhd", "sd", "4k", "hevc", "h265", "h264", "720p", "1080p", "50fps", "raw", "backup", "hq", "lq", "vip", "multi")
     private val COUNTRY_WORDS = setOf(
         "rs", "srb", "srbija", "hr", "cro", "hrvatska", "mk", "mkd", "makedonija", "ba", "bih", "si", "slo", "slovenija",
-        "de", "ger", "at", "ch", "uk", "gb", "al", "me", "cg", "exyu", "yu", "balkan",
+        "de", "ger", "at", "ch", "uk", "gb", "al", "me", "cg", "mne", "exyu", "yu", "balkan", "bosna", "crnagora", "ks", "kos", "rks",
     )
     private val ALIASES = mapOf("sk" to "sportklub", "ask" to "arenasport")
     private val COUNTRY_FOLDERS = listOf(
         setOf("rs", "srb", "srbija") to "serbia", setOf("hr", "cro", "hrvatska") to "croatia", setOf("si", "slo", "slovenija") to "slovenia",
         setOf("al", "alb") to "albania", setOf("de", "ger", "deutschland") to "germany", setOf("at", "austria") to "austria",
         setOf("ch", "swiss") to "switzerland", setOf("uk", "gb") to "united-kingdom",
+        setOf("ba", "bih", "bosna") to "bosnia-and-herzegovina", setOf("me", "cg", "mne", "crnagora") to "montenegro",
+        setOf("mk", "mkd", "makedonija") to "north-macedonia", setOf("ks", "kos", "rks", "kosovo") to "kosovo",
     )
     private val CYRILLIC = mapOf(
         'а' to "a", 'б' to "b", 'в' to "v", 'г' to "g", 'д' to "d", 'ђ' to "dj", 'ѓ' to "gj", 'е' to "e", 'ж' to "z", 'з' to "z",

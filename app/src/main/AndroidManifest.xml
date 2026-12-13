@@ -48,8 +48,8 @@
         android:name=".TiviateApp"
         android:enableOnBackInvokedCallback="false"
         android:allowBackup="false"
-        android:banner="@drawable/banner"
-        android:icon="@mipmap/ic_launcher"
+        android:banner="@drawable/moj_banner"
+        android:icon="@drawable/moj_icon"
         android:label="@string/app_name"
         android:largeHeap="true"
         android:networkSecurityConfig="@xml/network_security_config"
@@ -59,7 +59,7 @@
         <activity
             android:name=".TiviateActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
-            android:banner="@drawable/banner"
+            android:banner="@drawable/moj_banner"
             android:exported="true"
             android:launchMode="singleTask"
             android:supportsPictureInPicture="true">
@@ -83,10 +83,10 @@
              The first keeps the name older versions' launcher entry had, so home-screen shortcuts survive updates. -->
         <activity-alias
             android:name=".MainActivity"
-            android:banner="@drawable/banner"
+            android:banner="@drawable/moj_banner"
             android:enabled="true"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@drawable/moj_icon"
             android:label="@string/app_name"
             android:targetActivity=".TiviateActivity">
             <intent-filter>

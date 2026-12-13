@@ -84,6 +84,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.aspectRatio
 import app.tiviate.ui.player.backgroundWithHole
@@ -143,6 +144,11 @@ private enum class Section(val tag: String, val english: String, val icon: Image
     val label: String get() = t(english)
 }
 
+/** TV-05: the order Settings shows: everyday sections first, then the technical ones under "Advanced". */
+private val COMMON_SECTIONS = listOf(Section.GENERAL, Section.PLAYER, Section.APPEARANCE, Section.PLAYLISTS, Section.RECORDING, Section.REMOTE, Section.PARENTAL, Section.PROFILES)
+private val ADVANCED_SECTIONS = listOf(Section.GUIDE, Section.SPORTS, Section.SYNC, Section.API_KEYS, Section.OTHER, Section.ABOUT)
+private val ORDERED_SECTIONS = COMMON_SECTIONS + ADVANCED_SECTIONS
+
 /**
  * Two-pane settings: sections on the left drive the content on the right. On a phone (narrower than
  * 600 dp) it is two pages instead: the list of sections, then the chosen section full width.
@@ -186,11 +192,13 @@ private fun TwoPaneSettings(video: (@Composable (Modifier) -> Unit)? = null) {
     LaunchedEffect(Unit) { focusSoon(first) }
 
     Row(Modifier.fillMaxSize().padding(horizontal = Tokens.SafeMargin, vertical = 20.dp).testTag("settings_screen"), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        Column(Modifier.width(210.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(t("Settings"), style = TextStyle(color = Tokens.Text, fontSize = Tokens.TitleSize, fontWeight = FontWeight.Bold), modifier = Modifier.padding(start = 12.dp, bottom = 14.dp))
+        Column(Modifier.width(250.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(t("Settings"), style = TextStyle(color = Tokens.Text, fontSize = 30.sp, fontWeight = FontWeight.SemiBold), modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 18.dp))
             SectionList(section, first, Modifier.weight(1f), spacing = 4.dp) { section = it; SettingsMemory.section = it }
             video?.invoke(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
         }
+        // TV-05: a hairline between the sections and their settings.
+        Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 24.dp).background(Color.White.copy(alpha = 0.12f)))
         Box(Modifier.weight(1f).fillMaxHeight()) { SectionContent(section) }
     }
 }
@@ -230,19 +238,26 @@ private fun SectionList(selectedSection: Section?, first: FocusRequester, modifi
             .verticalScroll(androidx.compose.foundation.rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
-            Section.entries.forEachIndexed { i, s ->
+            // TV-05: what viewers change often first; the technical sections under "Advanced".
+            ORDERED_SECTIONS.forEachIndexed { i, s ->
+                if (s == ADVANCED_SECTIONS.first()) Text(
+                    t("Advanced"), modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 2.dp).testTag("settings_advanced_heading"),
+                    style = TextStyle(color = Tokens.TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp),
+                )
                 val selected = s == selectedSection
                 FocusSurface(
                     onClick = { onPick(s) },
                     // Focus lands on the section in use, so re-entering Settings keeps the viewer's place.
                     modifier = (if (s == selectedSection || (selectedSection == null && i == 0)) Modifier.focusRequester(first) else Modifier).fillMaxWidth().testTag(s.tag),
-                    container = if (selected) Tokens.Selected else Color.Transparent,
-                    shape = Tokens.SmallShape,
+                    // TV-05: the open section is a faint band; the focus is the lens. They never look alike.
+                    container = if (selected) Color.White.copy(alpha = 0.07f) else Color.Transparent,
+                    shape = Tokens.PillShape,
                     scale = 1.02f,
+                    plainFocus = true, // no frame at rest: only the focused section shows the lens
                 ) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(s.icon, contentDescription = null, tint = if (selected) Tokens.Cyan else Tokens.TextSecondary, modifier = Modifier.size(20.dp))
-                        Text(s.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = if (selected) Tokens.Cyan else Tokens.Text, fontSize = Tokens.BodySize, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium))
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Icon(s.icon, contentDescription = null, tint = if (selected) Tokens.Text else Tokens.TextSecondary, modifier = Modifier.size(22.dp))
+                        Text(s.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = 17.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal))
                     }
                 }
             }
@@ -360,7 +375,7 @@ private fun ProfilesSection() {
 
 /** Choose countries: the groups of the countries left out are hidden (and shown again when picked); groups with no country stay. */
 @Composable
-private fun CountriesDialog(playlistId: Long, countries: Map<String, List<String>>, onDone: () -> Unit) {
+internal fun CountriesDialog(playlistId: Long, countries: Map<String, List<String>>, onDone: () -> Unit) {
     val graph = LocalGraph.current
     val scope = rememberCoroutineScope()
     val groups by produceState(emptyList<app.tiviate.data.db.GroupRow>(), playlistId) { value = graph.channels.allGroups(playlistId).first() }
@@ -500,10 +515,11 @@ internal fun Caption(text: String) = Text(text, style = TextStyle(color = Tokens
 /** A setting showing its current value; OK moves to the next choice. */
 @Composable
 internal fun ValueRow(label: String, value: String, tag: String, onClick: () -> Unit) {
-    FocusSurface(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag(tag), shape = Tokens.SmallShape, scale = 1.01f) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, modifier = Modifier.weight(1f), style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize))
-            Text(value, style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
+    FocusSurface(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag(tag), shape = Tokens.SmallShape, scale = 1.01f, container = Color.White.copy(alpha = 0.035f), plainFocus = true) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, modifier = Modifier.weight(1f), style = TextStyle(color = Tokens.Text, fontSize = 17.sp))
+            Text(value, style = TextStyle(color = Tokens.Text, fontSize = 17.sp))
+            Text("  ›", style = TextStyle(color = Tokens.TextSecondary, fontSize = 20.sp))
         }
     }
 }
@@ -542,6 +558,7 @@ private fun GeneralSection() {
         ToggleRow(t("Show the TV guide"), settings.guideScreen, { update { it.copy(guideScreen = !it.guideScreen) } }, tag = "setting_guide_screen")
         Caption(t("When off, MojTv opens fullscreen, Right opens the channel list and Back leaves the app."))
         if (!settings.guideScreen) Caption(t("The TV guide is still in the player's options when your playlist has one."))
+        ToggleRow(t("Back: previous channel (Home leaves the app)"), settings.backToPrevious, { update { it.copy(backToPrevious = !it.backToPrevious) } }, tag = "setting_back_previous")
         ToggleRow(t("Confirm exit with a second Back"), settings.confirmExit, { update { it.copy(confirmExit = !it.confirmExit) } }, tag = "setting_confirm_exit")
         // GitHub #63 (trmdi): Back from the guide back to the channel, not out of Tiviate.
         ToggleRow(t("Back in the TV guide returns to the channel"), settings.guideBackToVideo, { update { it.copy(guideBackToVideo = !it.guideBackToVideo) } }, tag = "setting_guide_back_to_video")
@@ -576,12 +593,22 @@ private fun RemoteSection() {
         Heading(t("Remote control"))
         ValueRow(
             t("Up / Down while watching"),
-            if (settings.upDownMode == UpDownMode.UP_NEXT_DOWN_OPTIONS) t("Up: next channel · Down: options") else t("Up and Down: change channel"),
+            when (settings.upDownMode) {
+                UpDownMode.TV_ZAP -> t("Up and Down: change channel · Long OK: menu")
+                UpDownMode.UP_RECENT_DOWN_MENU -> t("Up: recent channels · Down: menu")
+                UpDownMode.UP_NEXT_DOWN_OPTIONS -> t("Up: next channel · Down: options")
+                UpDownMode.ZAP -> t("Up and Down: change channel")
+            },
             "setting_updown",
         ) {
             scope.launch {
                 graph.settings.update {
-                    it.copy(upDownMode = if (it.upDownMode == UpDownMode.ZAP) UpDownMode.UP_NEXT_DOWN_OPTIONS else UpDownMode.ZAP)
+                    it.copy(upDownMode = when (it.upDownMode) {
+                        UpDownMode.TV_ZAP -> UpDownMode.UP_RECENT_DOWN_MENU
+                        UpDownMode.UP_RECENT_DOWN_MENU -> UpDownMode.UP_NEXT_DOWN_OPTIONS
+                        UpDownMode.UP_NEXT_DOWN_OPTIONS -> UpDownMode.ZAP
+                        UpDownMode.ZAP -> UpDownMode.TV_ZAP
+                    })
                 }
             }
         }
@@ -754,7 +781,7 @@ private fun ParentalSection() {
 }
 
 @Composable
-internal fun Heading(text: String) = Text(text, style = TextStyle(color = Tokens.Cyan, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold))
+internal fun Heading(text: String) = Text(text, style = TextStyle(color = Tokens.Text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold))
 
 @Composable
 private fun PlaylistsSection() {
@@ -1828,4 +1855,9 @@ private fun BackupRows() {
             }
         }
     }
+}
+
+internal fun settingsOnProfiles() {
+    SettingsMemory.section = Section.PROFILES
+    SettingsMemory.jump = true
 }

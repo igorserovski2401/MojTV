@@ -50,6 +50,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.ui.text.TextStyle
@@ -179,6 +180,8 @@ fun ChannelPanel(
     onOpenRail: () -> Unit,
     onCloseRail: () -> Unit,
     onBrowse: (Category) -> Unit = {},
+    /** TV-05c: Left past the groups opens the main menu (TiviMate's way in); null: no menu there. */
+    onMenu: (() -> Unit)? = null,
     /** Raised by one when the channel menu closes: the row highlighted last (the one held) gets the focus back. */
     refocus: Int = 0,
     /** "Loop lists": a single Down on the last row goes to the first, Up on the first to the last. */
@@ -265,7 +268,7 @@ fun ChannelPanel(
     }
 
     Row(Modifier.fillMaxSize()) {
-        if (categoriesFocused) CategoriesRail(railEntries, category, onRail, onCloseRail, onBrowse, onGroupMenu)
+        if (categoriesFocused) CategoriesRail(railEntries, category, onRail, onCloseRail, onBrowse, onGroupMenu, onMenu)
         Column(
             Modifier
                 .then(if (programmes) Modifier.fillMaxWidth(0.30f) else Modifier.width(400.dp))
@@ -273,8 +276,9 @@ fun ChannelPanel(
                 // MojTv: a floating glass sheet, clear of the screen's edges, rising into place.
                 .padding(start = 14.dp, top = 14.dp, bottom = 14.dp)
                 .glassEnter(rise = 10.dp)
-                .background(Tokens.Background.copy(alpha = 0.96f), Tokens.SmallShape)
-                .padding(top = 22.dp, start = 14.dp, end = 10.dp)
+                // TV-05: smoke glass over the picture (strong enough for the text), not an opaque block.
+                .glass(androidx.compose.foundation.shape.RoundedCornerShape(26.dp), strong = true)
+                .padding(top = 22.dp, start = 12.dp, end = 12.dp)
                 .testTag("channel_panel"),
         ) {
             // GitHub #79: a car screen gets this layout without a remote; tapping the group's name opens the groups, as Left does.
@@ -286,7 +290,7 @@ fun ChannelPanel(
                 if (app.tiviate.ui.LocalFormFactor.current != app.tiviate.ui.FormFactor.TV) {
                     androidx.tv.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = t("Groups"), tint = Tokens.Cyan, modifier = Modifier.padding(end = 8.dp).size(24.dp))
                 }
-                Text(categoryLabel(category), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = Tokens.HeadingSize, fontWeight = FontWeight.SemiBold))
+                Text(categoryLabel(category), maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(color = Tokens.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold))
             }
             if (channels.itemCount == 0) {
                 Text(
@@ -402,12 +406,13 @@ private fun ProgrammeColumn(
     androidx.activity.compose.BackHandler { onLeft() }
     Column(
         Modifier.fillMaxWidth(0.40f).fillMaxHeight().padding(start = 8.dp, top = 14.dp, bottom = 14.dp)
-            .glassEnter(rise = 10.dp).background(Tokens.Surface.copy(alpha = 0.97f), Tokens.SmallShape)
+            .glassEnter(rise = 10.dp).glass(androidx.compose.foundation.shape.RoundedCornerShape(26.dp), strong = true)
             .padding(top = 22.dp, start = 8.dp, end = 10.dp, bottom = 12.dp)
             .testTag("channel_programmes"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
+        Text(t("Programme"), maxLines = 1, modifier = Modifier.padding(start = 8.dp), style = TextStyle(color = Tokens.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold))
+        Text(channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize))
         if (list.isEmpty()) {
             val empty = remember { FocusRequester() }
             LaunchedEffect(empty) { focusSoon(empty) }
@@ -446,10 +451,12 @@ private fun ProgrammeColumn(
                 ) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(formatTime(p.startMs), style = TextStyle(color = if (onNow) Tokens.Cyan else Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
+                            // TV-05: the programme on now carries the live dot; its words stay white (readable on the lens too).
+                            if (onNow) androidx.compose.foundation.layout.Box(Modifier.size(7.dp).background(Tokens.Live, androidx.compose.foundation.shape.CircleShape))
+                            Text(formatTime(p.startMs), style = TextStyle(color = if (onNow) Tokens.Text else Tokens.TextSecondary, fontSize = Tokens.CaptionSize, fontWeight = FontWeight.SemiBold))
                             Text(
                                 p.title, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                style = TextStyle(color = when { onNow -> Tokens.Cyan; aired && !canPlay -> Tokens.TextSecondary; else -> Tokens.Text }, fontSize = Tokens.BodySize, fontWeight = if (onNow) FontWeight.SemiBold else FontWeight.Normal),
+                                style = TextStyle(color = when { aired && !canPlay -> Tokens.TextSecondary; else -> Tokens.Text }, fontSize = Tokens.BodySize, fontWeight = if (onNow) FontWeight.SemiBold else FontWeight.Normal),
                             )
                             if (p.isNew) app.tiviate.ui.components.NewBadge()
                             // The archive has it: OK plays it.
@@ -487,17 +494,16 @@ internal fun ChannelRow(
     var highlighted by remember { mutableStateOf(false) }
     FocusSurface(
         onClick = onClick, onLongClick = onLongClick,
-        modifier = modifier.fillMaxWidth().height(52.dp).onFocusChanged { highlighted = it.isFocused },
+        modifier = modifier.fillMaxWidth().height(56.dp).onFocusChanged { highlighted = it.isFocused },
         container = androidx.compose.ui.graphics.Color.Transparent, scale = 1f, plainFocus = true,
     ) {
         if (channel == null) return@FocusSurface
         Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            if (isPlaying) Text("▶", style = TextStyle(color = Tokens.Live, fontSize = Tokens.CaptionSize))
             if (showNumber) {
                 Text("${number ?: channel.number}", modifier = Modifier.width(32.dp), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize, fontWeight = FontWeight.SemiBold))
             }
             if (onLogoClick == null) {
-                ChannelLogo(channel, 36.dp)
+                ChannelLogo(channel, 40.dp)
             } else {
                 androidx.compose.foundation.layout.Box(
                     Modifier.clickable(onClickLabel = t("Programmes"), role = androidx.compose.ui.semantics.Role.Button, onClick = onLogoClick)
@@ -514,6 +520,8 @@ internal fun ChannelRow(
                         style = TextStyle(color = Tokens.Text, fontSize = Tokens.BodySize, fontWeight = FontWeight.Medium),
                     )
                     ArchiveMark(channel)
+                    // TV-05: the playing channel carries the live dot at the row's end (focus and playing stay distinct).
+                    if (isPlaying) androidx.compose.foundation.layout.Box(Modifier.size(8.dp).background(Tokens.Live, androidx.compose.foundation.shape.CircleShape).testTag("channel_playing_dot"))
                 }
                 val p = info?.now
                 if (p != null) {
@@ -601,8 +609,11 @@ internal fun rememberSettledBrowse(onBrowse: (Category) -> Unit): SettledBrowse 
 private fun CategoriesRail(
     entries: List<RailEntry>, selected: Category, onRail: (RailEntry) -> Unit, onClose: () -> Unit, onBrowse: (Category) -> Unit,
     onHold: (Category) -> Unit,
+    onMenu: (() -> Unit)? = null,
 ) {
     val counts = groupCountsShown()
+    // TV-05c: once at the playlists (or with none), Left goes on into the main menu.
+    var atPlaylists by remember { androidx.compose.runtime.mutableStateOf(false) }
     // Playlists as sections ([railTree]): OK on the open one closes it, and opens it again.
     val tree = entries.any { it is RailEntry.Header }
     var open by remember { androidx.compose.runtime.mutableStateOf(true) }
@@ -638,10 +649,12 @@ private fun CategoriesRail(
                     e.type != KeyEventType.KeyDown -> false
                     e.key == Key.DirectionRight -> { browse.flush(); onClose(); true }
                     // A fresh press only: the held Left that opened the rail mustn't run on into the playlists.
-                    e.key == Key.DirectionLeft && playlistsAt >= 0 && e.nativeKeyEvent.repeatCount == 0 -> {
+                    e.key == Key.DirectionLeft && playlistsAt >= 0 && !atPlaylists && e.nativeKeyEvent.repeatCount == 0 -> {
+                        atPlaylists = true
                         scope.launch { state.scrollToItem(playlistsAt); focusSoon(playlistFocus) }
                         true
                     }
+                    e.key == Key.DirectionLeft && onMenu != null && e.nativeKeyEvent.repeatCount == 0 -> { browse.flush(); onMenu(); true }
                     else -> false
                 }
             },
@@ -683,6 +696,12 @@ private fun CategoriesRail(
                     count?.let { Text("$it", style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize), modifier = Modifier.testTag("group_count")) }
                 }
             }
+        }
+        if (onMenu != null) item {
+            Text(
+                "◀  " + t("Menu"), modifier = Modifier.padding(start = 12.dp, top = 10.dp).testTag("rail_menu_hint"),
+                style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.CaptionSize),
+            )
         }
         item { Spacer(Modifier.height(40.dp)) }
     }
