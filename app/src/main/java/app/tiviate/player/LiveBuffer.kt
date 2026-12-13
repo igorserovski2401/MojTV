@@ -40,9 +40,15 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
     @Volatile var alive = false
         private set
 
+    /** Why the last [start] gave no buffer (TV-05c). */
+    enum class Failure { SPACE, CONTENT, TIMEOUT }
+    @Volatile var lastFailure: Failure? = null
+        private set
+
     /** Starts taking [url] in; the local list once [READY] segments are there, or null when it can't (the channel then plays as usual). */
     suspend fun start(url: String, userAgent: String, headers: Map<String, String>): String? {
         stop()
+        lastFailure = null
         synchronized(lock) {
             segments.clear()
             nextSequence = 0
@@ -51,20 +57,26 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
             newConnection = false
         }
         dir.deleteRecursively()
-        if (!dir.mkdirs() || dir.usableSpace < MIN_FREE) return null
+        if (!dir.mkdirs() || dir.usableSpace < MIN_FREE) { lastFailure = Failure.SPACE; return null }
         val ready = CompletableDeferred<Boolean>()
         alive = true
         job = scope.launch {
             try {
                 fill(url, userAgent, headers) { if (synchronized(lock) { segments.size } >= READY) ready.complete(true) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: IOException) {
-                // Can't be reached, or stopped for good.
+                // Can't be reached, or stopped for good; encrypted or split-sound streams aren't kept (TV-05c: say so).
+                if (e.message in CONTENT_REASONS) lastFailure = Failure.CONTENT
+            } catch (e: Exception) {
+                lastFailure = Failure.CONTENT // the stream's content can't be cut into pieces
             } finally {
                 alive = false
                 ready.complete(false)
             }
         }
         if (withTimeoutOrNull(START_TIMEOUT_MS) { ready.await() } != true) {
+            if (lastFailure == null) lastFailure = Failure.TIMEOUT
             stop()
             return null
         }
@@ -86,9 +98,16 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
     private suspend fun fill(url: String, userAgent: String, headers: Map<String, String>, onAdded: () -> Unit) {
         val first = get(url, userAgent, headers)
         val source = first.body.source()
-        source.request(16)
+        source.request(PROBE_BYTES)
         val head = source.buffer.snapshot(minOf(16L, source.buffer.size).toInt()).utf8()
-        val hls = url.substringBefore('?').endsWith(".m3u8") || first.header("Content-Type").orEmpty().contains("mpegurl", ignoreCase = true) || Hls.isPlaylist(head)
+        val type = first.header("Content-Type").orEmpty()
+        val hls = url.substringBefore('?').endsWith(".m3u8") || type.contains("mpegurl", ignoreCase = true) || Hls.isPlaylist(head)
+        if (!hls) {
+            // TV-05c: only MPEG-TS can be cut into pieces. A radio stream (MP3, AAC, Ogg) or anything else used to keep
+            // the picture and sound waiting the full START_TIMEOUT_MS before playing as usual: now it says so at once.
+            val probe = source.buffer.snapshot(minOf(PROBE_BYTES, source.buffer.size).toInt()).toByteArray()
+            if (type.startsWith("audio/", ignoreCase = true) || !looksLikeTs(probe)) { first.close(); throw IOException(NOT_TS) }
+        }
         if (hls) fillHls(url, first.use { it.body.string() }, userAgent, headers, onAdded) else fillPlain(url, first, userAgent, headers, onAdded)
     }
 
@@ -218,5 +237,19 @@ class LiveBuffer(private val dir: File, private val http: OkHttpClient, val wind
         /** Not started with less free; the oldest go early below [RESERVE]. */
         private const val MIN_FREE = 300L * 1024 * 1024
         private const val RESERVE = 200L * 1024 * 1024
+        /** Failures that come from the stream itself, not the network (TV-05c). */
+        private const val NOT_TS = "Not a transport stream"
+        private val CONTENT_REASONS = setOf("Separate audio isn't kept", "No variant", "Encrypted streams aren't kept", NOT_TS)
+        private const val PROBE_BYTES = 188L * 4
+
+        /** Three sync bytes 188 apart: MPEG-TS (TV-05c). */
+        fun looksLikeTs(bytes: ByteArray): Boolean {
+            for (k in 0 until 188) {
+                if (k + 376 >= bytes.size) return false
+                if (bytes[k] == SYNC && bytes[k + 188] == SYNC && bytes[k + 376] == SYNC) return true
+            }
+            return false
+        }
+        private const val SYNC = 0x47.toByte()
     }
 }

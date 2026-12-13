@@ -31,6 +31,13 @@ object ThemeState {
     /** 0 (solid) … 60 % see-through panels. */
     var transparency by mutableStateOf(0)
     var animations by mutableStateOf(true)
+    /**
+     * TV-05 light mode: on a weak device (the Chromecast HD profile, or a low-memory box) panels appear without the
+     * rise, the focus lens jumps instead of gliding and the light sweep is left out, so input never waits for a frame.
+     */
+    var lite by mutableStateOf(false)
+    /** Set once at start from ActivityManager.isLowRamDevice. */
+    var lowRamDevice = false
     var logoStyle by mutableStateOf(LogoStyle.ROUNDED)
     var twoLineNames by mutableStateOf(false)
     var twoLineTitles by mutableStateOf(false)
@@ -51,6 +58,7 @@ object ThemeState {
         background = s.backgroundTheme
         transparency = s.panelTransparency.coerceIn(0, 60)
         animations = s.animations
+        lite = s.hdProfile || lowRamDevice
         logoStyle = s.logoStyle
         twoLineNames = s.twoLineNames
         twoLineTitles = s.twoLineTitles
@@ -62,7 +70,7 @@ object ThemeState {
 /** Tiviate's own visual language, derived from the app logo (deep navy, blue → cyan). */
 object Tokens {
     val Background: Color get() = when (ThemeState.background) {
-        BackgroundTheme.DARK -> Color(0xFF09090B)
+        BackgroundTheme.DARK -> Color(0xFF08090D) // TV-05: deep neutral night
         BackgroundTheme.BLACK -> Color(0xFF000000)
         BackgroundTheme.BLUE_GREY -> Color(0xFF0F1720)
     }
@@ -82,7 +90,7 @@ object Tokens {
         BackgroundTheme.BLUE_GREY -> Color(0xFF2E3F50)
     }
     val Text = Color(0xFFFFFFFF)
-    val TextSecondary = Color(0xFFB8B8BF)
+    val TextSecondary = Color(0xFFB8BAC4)
     // MojTv: MOVE-like purple → magenta instead of blue → cyan.
     val Blue = Color(0xFF6A2BE8)
 
@@ -90,7 +98,7 @@ object Tokens {
     val Cyan: Color get() = ThemeState.accent
     val Danger = Color(0xFFFF5A6E)
     /** The playing ("live") channel: its own colour, different from the focus. */
-    val Live = Color(0xFFE6007E)
+    val Live = Color(0xFFFF2D78) // TV-05: live status and progress
     /** The playing channel's outline: a light green, so the yellow selection stands out over it. */
     val LiveSoft = Color(0xFF9BEFC0).copy(alpha = 0.6f)
     /** The channel the viewer is moving through with Up/Down in the guide: yellow, noticed at once. */
@@ -112,7 +120,7 @@ object Tokens {
 
     /** Focused rows and cards: a glow of the accent over the raised surface (white text stays readable). */
     // MojTv: the focused card is the glass lit from inside (white), with the accent in its rim (see Glass).
-    val Focused: Color get() = Color(0xFF303035)
+    val Focused: Color get() = Glass.LensBody // TV-05: the focus is the glass lens, not a grey block
     /** The selected (current) item when not focused: a faint accent tint. */
     val Selected: Color get() = Cyan.copy(alpha = 0.12f).compositeOver(Surface)
 

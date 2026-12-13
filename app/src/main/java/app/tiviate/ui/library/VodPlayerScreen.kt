@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -239,7 +241,7 @@ fun VodPlayerScreen(item: VodPlay) {
         }
         if (controls && settings.seekPictures && lastSeek > 0L) {
             LaunchedEffect(lastSeek) { kotlinx.coroutines.delay(2100); lastSeek = 0L }
-            app.tiviate.ui.player.SeekPicture(engine, lastSeek, Modifier.align(Alignment.BottomCenter).padding(bottom = 170.dp))
+            app.tiviate.ui.player.SeekPicture(engine, lastSeek, Modifier.align(Alignment.BottomCenter).padding(bottom = 170.dp).width(200.dp).height(112.dp))
         }
         if (controls) {
             Column(

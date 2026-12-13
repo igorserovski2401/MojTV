@@ -90,10 +90,11 @@ class SettingsTest {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val store = SettingsStore.forFile(File(context.filesDir, "settings-lr-${System.nanoTime()}.preferences_pb"))
         val d = store.settings.first()
-        assertTrue(!d.leftRightZap && d.guideScreen && !d.leftToArchive && !d.invertChannelKeys && !d.okOpensChannelList)
-        store.update { it.copy(leftRightZap = true, guideScreen = false, leftToArchive = true, invertChannelKeys = true, okOpensChannelList = true) }
+        // MojTv: OK opens the channel list by default (TV-01); the rest as in Tiviate.
+        assertTrue(!d.leftRightZap && d.guideScreen && !d.leftToArchive && !d.invertChannelKeys && d.okOpensChannelList)
+        store.update { it.copy(leftRightZap = true, guideScreen = false, leftToArchive = true, invertChannelKeys = true, okOpensChannelList = false) }
         val s = store.settings.first()
-        assertTrue(s.leftRightZap && !s.guideScreen && s.leftToArchive && s.invertChannelKeys && s.okOpensChannelList)
+        assertTrue(s.leftRightZap && !s.guideScreen && s.leftToArchive && s.invertChannelKeys && !s.okOpensChannelList)
     }
 
     @Test
@@ -105,6 +106,17 @@ class SettingsTest {
         assertTrue("automatic is remembered", !store.settings.first().highestQuality)
     }
 
+    /** TV-05: a key profile stored by an earlier version stays as it was (only new installs get the TV profile). */
+    @Test
+    fun earlierKeyProfileIsKept() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val store = SettingsStore.forFile(File(context.filesDir, "settings-keys-${System.nanoTime()}.preferences_pb"))
+        store.update { it.copy(upDownMode = UpDownMode.UP_NEXT_DOWN_OPTIONS) }
+        assertEquals(UpDownMode.UP_NEXT_DOWN_OPTIONS, store.settings.first().upDownMode)
+        store.update { it.copy(okOpensChannelList = false) }
+        assertEquals(UpDownMode.UP_NEXT_DOWN_OPTIONS, store.settings.first().upDownMode)
+    }
+
     @Test
     fun b1SettingsHaveDefaultsAndPersist() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -112,7 +124,9 @@ class SettingsTest {
 
         val d = store.settings.first()
         assertTrue("exit asks for a second Back", d.confirmExit)
-        assertEquals(UpDownMode.UP_NEXT_DOWN_OPTIONS, d.upDownMode)
+        // TV-05: a new install gets the TV profile (Up: recent channels, Down: menu).
+        assertEquals(UpDownMode.TV_ZAP, d.upDownMode)
+        assertTrue("a new install: Back jumps to the previous channel", d.backToPrevious)
         assertNull(d.preferredAudioLanguage)
         assertFalse(d.subtitlesForAll)
         assertNull(d.preferredTextLanguage)

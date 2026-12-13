@@ -16,6 +16,8 @@ class TiviateApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        // TV-05 light mode: weak boxes get fewer effects (see ThemeState.lite).
+        app.tiviate.ui.theme.ThemeState.lowRamDevice = runCatching { (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice }.getOrDefault(false)
         // The language table's state is made here, before any screen draws: made first by a background thread (a restore)
         // while a screen was drawing, reading it closed Tiviate ("created after the snapshot was taken", restore tests).
         app.tiviate.ui.I18n.current

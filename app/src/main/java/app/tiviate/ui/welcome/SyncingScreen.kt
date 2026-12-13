@@ -41,6 +41,13 @@ fun SyncingScreen(playlistId: Long, isEdit: Boolean = false) {
     var channels by remember { mutableIntStateOf(0) }
     var failure by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
+    var askCountries by remember { mutableStateOf<Map<String, List<String>>?>(null) }
+    suspend fun open() {
+        graph.settings.update { it.copy(activePlaylistId = playlistId, lastChannelKey = null, lastGroup = null) }
+        graph.player.stop()
+        nav.replaceAll(Screen.Player)
+        if (graph.settings.settings.first().let { !it.startFullscreen && it.guideScreen }) nav.push(Screen.Guide)
+    }
 
     LaunchedEffect(attempt) {
         failure = null
@@ -56,10 +63,14 @@ fun SyncingScreen(playlistId: Long, isEdit: Boolean = false) {
             }
         }
         if (opened.await()) {
-            graph.settings.update { it.copy(activePlaylistId = playlistId, lastChannelKey = null, lastGroup = null) }
-            graph.player.stop()
-            nav.replaceAll(Screen.Player)
-            if (graph.settings.settings.first().let { !it.startFullscreen && it.guideScreen }) nav.push(Screen.Guide)
+            // TV-05: a new playlist whose groups name two countries or more asks once which ones to keep (one OK keeps all).
+            if (!isEdit) {
+                val found = graph.channels.allGroups(playlistId).first()
+                    .mapNotNull { g -> app.tiviate.core.match.GroupCountry.of(g.name)?.let { it to g.name } }
+                    .groupBy({ it.first }, { it.second })
+                if (found.size >= 2) { askCountries = found; return@LaunchedEffect }
+            }
+            open()
         }
     }
 
@@ -84,5 +95,9 @@ fun SyncingScreen(playlistId: Long, isEdit: Boolean = false) {
                 })
             }
         }
+    }
+    // Over the loading screen, as a dialog.
+    askCountries?.let { found ->
+        app.tiviate.ui.settings.CountriesDialog(playlistId, found) { askCountries = null; graph.appScope.launch(kotlinx.coroutines.Dispatchers.Main) { open() } }
     }
 }
