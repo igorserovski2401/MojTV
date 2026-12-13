@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -89,6 +90,19 @@ fun RecordingsScreen() {
     val tabFocus = remember { FocusRequester() }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusSoon(tabFocus) }
+    // After the delete question the focus returns to the same card (or the first one, or the tabs): never lost.
+    val cardFocus = remember { mutableMapOf<Long, FocusRequester>() }
+    var lastFocused by remember { mutableStateOf<Long?>(null) }
+    var askedOnce by remember { mutableStateOf(false) }
+    LaunchedEffect(deleting) {
+        if (deleting != null) { askedOnce = true; return@LaunchedEffect }
+        if (!askedOnce) return@LaunchedEffect
+        kotlinx.coroutines.delay(60)
+        val target = lastFocused?.let { cardFocus[it] }
+        if (target == null || runCatching { target.requestFocus() }.isFailure) {
+            if (runCatching { first.requestFocus() }.isFailure) runCatching { tabFocus.requestFocus() }
+        }
+    }
 
     val settings by graph.settings.screenSettings.collectAsStateWithLifecycle(app.tiviate.data.AppSettings())
     val libraryPid by remember(settings.activePlaylistId) { graph.library.libraryPlaylist(settings.activePlaylistId) }.collectAsStateWithLifecycle(null)
@@ -148,7 +162,10 @@ fun RecordingsScreen() {
             itemsIndexed(shown, key = { _, r -> r.id }) { i, r ->
                 RecordingCard(
                     r, progress["recording:${r.id}"]?.let { (it.positionMs.toFloat() / it.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                    modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).testTag("recording_$i"),
+                    modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier)
+                        .focusRequester(cardFocus.getOrPut(r.id) { FocusRequester() })
+                        .onFocusChanged { if (it.isFocused) lastFocused = r.id }
+                        .testTag("recording_$i"),
                     onOpen = {
                         when (r.status) {
                             RecordingStatus.DONE -> play(r)

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -67,7 +68,8 @@ fun ScrubOverlay(
     val total = (span?.let { it.second - it.first } ?: info.durationMs).coerceAtLeast(1L)
     val targetFraction = (targetMs.toFloat() / total).coerceIn(0f, 1f)
     // The playhead glides after the remote on the follow spring instead of jumping: each press reads as a movement.
-    val fraction by animateFloatAsState(targetFraction, Glass.follow(), label = "scrub")
+    // Read in the layout and draw phases only (offset/draw lambdas): the gliding playhead does not recompose per frame.
+    val fraction = animateFloatAsState(targetFraction, Glass.follow(), label = "scrub")
     val now = System.currentTimeMillis()
     val atLive = span == null && info.live && info.durationMs - targetMs < SCRUB_LIVE_EDGE_MS
     val behindMs = if (span == null && info.live) (info.durationMs - targetMs).coerceAtLeast(0) else 0L
@@ -124,8 +126,8 @@ fun ScrubOverlay(
             // The preview and the time ride above the playhead, held inside the screen at both ends.
             BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = label + gap).height(PREVIEW_H + 34.dp)) {
                 val w = PREVIEW_W
-                val x = ((maxWidth * fraction) - w / 2).coerceIn(0.dp, (maxWidth - w).coerceAtLeast(0.dp))
-                Column(Modifier.offset(x = x).width(w).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                val span = maxWidth
+                Column(Modifier.offset { androidx.compose.ui.unit.IntOffset(((span * fraction.value) - w / 2).coerceIn(0.dp, (span - w).coerceAtLeast(0.dp)).roundToPx(), 0) }.width(w).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
                     if (preview != null) {
                         // The frame is drawn by the picture itself: with no picture there is no empty frame, only the time.
                         Box(Modifier.width(w).height(PREVIEW_H).testTag("scrub_preview"), contentAlignment = Alignment.Center) { preview() }
@@ -140,12 +142,13 @@ fun ScrubOverlay(
                 Text(windowStart, modifier = Modifier.width(label), style = TextStyle(color = Tokens.Text, fontSize = 15.sp))
                 BoxWithConstraints(Modifier.weight(1f).height(20.dp), contentAlignment = Alignment.CenterStart) {
                     Box(Modifier.fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = 0.28f), RoundedCornerShape(2.dp)))
-                    Box(Modifier.width(maxWidth * fraction).height(4.dp).background(accent, RoundedCornerShape(2.dp)))
+                    Box(Modifier.fillMaxWidth().height(4.dp).drawBehind { drawRoundRect(accent, size = androidx.compose.ui.geometry.Size(size.width * fraction.value, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx())) })
                     boundaries.forEach { point ->
                         Box(Modifier.offset(x = (maxWidth - 2.dp) * (point.toFloat() / total).coerceIn(0f, 1f))
                             .width(2.dp).height(10.dp).background(Color.White.copy(alpha = 0.7f)))
                     }
-                    Box(Modifier.offset(x = (maxWidth - 18.dp) * fraction).size(18.dp).background(Color.White, CircleShape).border(1.dp, Glass.LensRim, CircleShape))
+                    val track = maxWidth
+                    Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(((track - 18.dp) * fraction.value).roundToPx(), 0) }.size(18.dp).background(Color.White, CircleShape).border(1.dp, Glass.LensRim, CircleShape))
                 }
                 Text(
                     windowEnd, modifier = Modifier.width(label), textAlign = androidx.compose.ui.text.style.TextAlign.End,

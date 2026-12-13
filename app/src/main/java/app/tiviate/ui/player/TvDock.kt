@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -214,12 +215,15 @@ fun TvDock(
             ) {
                 // The lens, under the destinations.
                 if (lensShown && focused >= 0) {
-                    val density = LocalDensity.current
+                    // The edges are read in the layout phase only: the gliding lens never recomposes the menu per frame.
                     Box(
                         Modifier
-                            .offset(x = with(density) { left.value.toDp() })
-                            .width(with(density) { (right.value - left.value).coerceAtLeast(0f).toDp() })
-                            .height(DockHeight)
+                            .layout { measurable, constraints ->
+                                val w = (right.value - left.value).coerceAtLeast(0f).toInt()
+                                val h = DockHeight.roundToPx()
+                                val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+                                layout(constraints.maxWidth, h) { placeable.place(left.value.toInt(), 0) }
+                            }
                             .glassLens(RoundedCornerShape(28.dp))
                             .testTag("tv_dock_lens"),
                     )

@@ -62,6 +62,15 @@ class Tv05Screenshots {
         shot(name)
     }
 
+    private fun focused(tag: String) = rule.onAllNodes(androidx.compose.ui.test.hasTestTag(tag) and androidx.compose.ui.test.isFocused()).fetchSemanticsNodes().isNotEmpty()
+
+    /** Reaches a menu destination with the remote, as a viewer does: to the left end first, then right until it has the focus. */
+    private fun focusDockByKeys(tag: String) {
+        repeat(6) { Remote.left(); Thread.sleep(120) }
+        repeat(7) { if (focused(tag)) return; Remote.right(); Thread.sleep(200); rule.waitForIdle() }
+        assertTrue("$tag has the focus", focused(tag))
+    }
+
     @Test
     fun section1LiveMenuChannelsScrub() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("screenshots") == "true")
@@ -155,8 +164,7 @@ class Tv05Screenshots {
         Remote.longOk()
         rule.waitUntil(3_000) { rule.onAllNodesWithTagExists("dock_guide") }
         Thread.sleep(500) // the menu takes the focus
-        rule.onNodeWithTag("dock_guide").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
-        rule.waitForIdle()
+        focusDockByKeys("dock_guide")
         Remote.ok()
         rule.waitUntil(8_000) { rule.onAllNodesWithTagExists("guide_screen") }
         Thread.sleep(2_000)
@@ -176,8 +184,7 @@ class Tv05Screenshots {
             Remote.longOk()
             rule.waitUntil(3_000) { rule.onAllNodesWithTagExists(tag) }
             Thread.sleep(500)
-            rule.onNodeWithTag(tag).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
-            rule.waitForIdle()
+            focusDockByKeys(tag)
             Remote.ok()
             rule.waitUntil(10_000) { rule.onAllNodesWithTagExists(screenTag) }
         }
@@ -205,6 +212,7 @@ class Tv05Screenshots {
         Remote.ok() // Cancel has the focus
         rule.waitUntil(3_000) { !rule.onAllNodesWithTagExists("recording_delete_dialog") }
         assertTrue("cancel keeps the recording", runBlocking { graph.db.recordings().observeAll().first().isNotEmpty() })
+        rule.waitUntil(2_000) { focused("recording_0") }
 
         // 12 Settings, Playback.
         backToPicture()
