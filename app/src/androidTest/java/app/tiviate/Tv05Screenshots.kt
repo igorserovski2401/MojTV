@@ -102,7 +102,9 @@ class Tv05Screenshots {
         // The remote's keys, once, the first time a channel plays.
         rule.waitUntil(6_000) { rule.onAllNodesWithTagExists("remote_coach") }
         shot("03b-bedienhinweis")
-        rule.waitUntil(12_000) { !rule.onAllNodesWithTagExists("remote_coach") }
+        // The test clock runs slower than the wall clock: move it past the hint's nine seconds.
+        rule.mainClock.advanceTimeBy(9_500)
+        rule.waitUntil(5_000) { !rule.onAllNodesWithTagExists("remote_coach") }
         shot("03-live-vollbild")
 
         // Hold OK: the main menu, the lens on Live TV; → moves the lens to the guide.
