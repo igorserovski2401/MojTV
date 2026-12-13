@@ -1,0 +1,4 @@
+tests=600 failures=3 errors=0 skipped=2
+app.tiviate.player.PlayerControllerTest.aRememberedCopyPlaysAtOnceAndTryAgainStartsFromTheOwnLink: org.junit.ComparisonFailure: no second wait for the dead link expected:<http://127.0.0.1:9/[copy]> but was:<http://127.0.0.1:9/[own]>
+app.tiviate.player.PlayerControllerTest.aChannelThatGivesUpPlaysFromAnotherPlaylistAndKeepsItsPlace: org.junit.ComparisonFailure: expected:<http://127.0.0.1:9/[copy]> but was:<http://127.0.0.1:9/[own]>
+app.tiviate.player.Media3EngineTest.aLinkOfAKindTiviateCantPlayShowsTheErrorInsteadOfCrashing: java.lang.AssertionError: expected:<UNSUPPORTED_FORMAT> but was:<null>
