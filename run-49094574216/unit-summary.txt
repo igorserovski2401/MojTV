@@ -1,0 +1,5 @@
+tests=600 failures=4 errors=0 skipped=2
+app.tiviate.player.PlayerControllerTest.withNothingUsableLeftTheErrorCardSaysWhatWasTried: java.lang.AssertionError: expected:<CHANNEL_UNAVAILABLE> but was:<null>
+app.tiviate.player.PlayerControllerTest.aRememberedCopyPlaysAtOnceAndTryAgainStartsFromTheOwnLink: org.junit.ComparisonFailure: expected:<...p://127.0.0.1:9/copy[?token=new]> but was:<...p://127.0.0.1:9/copy[]>
+app.tiviate.player.PlayerControllerTest.aChannelThatGivesUpPlaysFromAnotherPlaylistAndKeepsItsPlace: org.junit.ComparisonFailure: expected:<http://127.0.0.1:9/[copy]> but was:<http://127.0.0.1:9/[own]>
+app.tiviate.player.Media3EngineTest.aLinkOfAKindTiviateCantPlayShowsTheErrorInsteadOfCrashing: java.lang.AssertionError: expected:<UNSUPPORTED_FORMAT> but was:<null>
