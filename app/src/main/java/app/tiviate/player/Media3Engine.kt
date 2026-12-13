@@ -97,6 +97,8 @@ class Media3Engine(
     private var bufferedLink: String? = null
     private var bufferedLocal: String? = null
     private var unbufferable: String? = null
+    /** Why [unbufferable] couldn't be buffered (TV-05c: said to the viewer on ◀). */
+    private var unbufferableReason: LiveBuffer.Failure? = null
     /** An HLS link that listed no sound: started again reading the stream itself instead of trusting its playlist. */
     private var hlsReadStream: String? = null
     private val bufferScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
@@ -441,7 +443,11 @@ class Media3Engine(
         radioTitle.value = ""
         radioArtist.value = ""
         radioArt.value = null
+        main.removeCallbacks(archiveSeekRunnable)
+        pendingArchiveMs = null
         setScrubbing(false) // MojTv: a new channel never starts held by the scrub mode
+        // TV-05c: a channel that was only too slow to start gets another try when it is chosen again.
+        if (unbufferableReason == LiveBuffer.Failure.TIMEOUT || unbufferableReason == null) unbufferable = null
         request = Request(
             workingUrl[channelKey]?.takeIf { StreamFallback.otherFormat(it) == url } ?: url, headers, userAgent, channelKey,
             originalUrl = url, startAtMs = startAtMs, drm = drm, manifestMime = manifestMime, alternatives = alternatives, subtitle = subtitle,
@@ -538,7 +544,11 @@ class Media3Engine(
         bufferScope.launch {
             val local = buffer.start(r.url, r.userAgent, r.headers)
             if (request?.url != r.url) return@launch // another channel meanwhile
-            if (local == null) unbufferable = r.url else bufferedLocal = local
+            if (local == null) {
+                unbufferable = r.url
+                unbufferableReason = buffer.lastFailure
+                app.tiviate.data.EventLog.note("Player", "Live rewind not available: ${buffer.lastFailure ?: "unknown"}")
+            } else bufferedLocal = local
             startCurrent()
         }
     }
@@ -673,6 +683,23 @@ class Media3Engine(
      */
     @Volatile var archiveSpan: Pair<Long, Long>? = null
 
+    /** How far into [archiveSpan] the archive link playing starts (TV-05c: opened again further in after a seek). */
+    @Volatile var archiveOffsetMs: Long = 0L
+
+    /** TV-05c: asked to open the archived programme again from this far in, when its stream can't seek itself. */
+    var onArchiveSeek: ((Long) -> Unit)? = null
+    /** Where a seek in such an archive is going, until it has been opened there. */
+    @Volatile private var pendingArchiveMs: Long? = null
+    private var scrubbingOn = false
+    private val archiveSeekRunnable = Runnable {
+        val to = pendingArchiveMs ?: return@Runnable
+        if (scrubbingOn) return@Runnable
+        pendingArchiveMs = null
+        onArchiveSeek?.invoke(to)
+    }
+    /** The archive stream can seek by itself (an archive list or a file with a length). */
+    private fun archiveSeekable(): Boolean = player.isCurrentMediaItemSeekable && player.duration != C.TIME_UNSET && player.duration > 0
+
     /** The channel's live link while an archive plays: an archive form that is this link plus a query can be ignored. */
     @Volatile var archiveLive: String? = null
 
@@ -701,13 +728,33 @@ class Media3Engine(
         }
     }
 
+    /** Why the live channel playing can't be rewound right now (null: it can, or it isn't a live channel). */
+    fun rewindBlocker(): String? {
+        val r = request ?: return null
+        if (archiveSpan != null || isFilm() || seekInfo() != null) return null
+        if (!settings.liveRewind) return app.tiviate.ui.t("Rewinding is off (Settings › Playback).")
+        return when {
+            r.drm != null -> app.tiviate.ui.t("This channel is protected (DRM): it can't be rewound.")
+            r.manifestMime == androidx.media3.common.MimeTypes.APPLICATION_MPD || r.url.substringBefore('?').endsWith(".mpd") -> app.tiviate.ui.t("This channel is a DASH stream: it can't be rewound.")
+            !(r.url.startsWith("http://") || r.url.startsWith("https://")) || UdpProxy.rewrite(r.url, settings.udpProxy) != r.url -> app.tiviate.ui.t("This kind of stream can't be rewound.")
+            unbufferable == r.url -> when (unbufferableReason) {
+                LiveBuffer.Failure.SPACE -> app.tiviate.ui.t("Not enough free storage for rewinding (300 MB needed). Free up space on this device.")
+                LiveBuffer.Failure.CONTENT -> app.tiviate.ui.t("This channel's stream can't be recorded for rewinding (encrypted or with separate sound).")
+                else -> app.tiviate.ui.t("The channel's stream didn't start in time for rewinding. Switch the channel again to retry.")
+            }
+            bufferedLink == r.url && bufferedLocal == null -> app.tiviate.ui.t("Rewinding is getting ready: try again in a few seconds.")
+            else -> app.tiviate.ui.t("Too little recorded yet: try again in a few seconds.")
+        }
+    }
+
     override fun seekInfo(): SeekInfo? {
         val p = player
         // An archive knows its own span before the player has parsed anything: the bar is there from the
         // first moment of the stretch, so it does not blink away between one stretch and the next.
         archiveSpan?.let { span ->
             val total = (span.second - span.first).coerceAtLeast(1L)
-            return SeekInfo(p.currentPosition.coerceIn(0, total), total, live = false)
+            val at = pendingArchiveMs ?: (archiveOffsetMs + if (archiveSeekable()) p.currentPosition else p.contentPosition.coerceAtLeast(0))
+            return SeekInfo(at.coerceIn(0, total), total, live = false)
         }
         if (request == null || !p.isCurrentMediaItemSeekable) return null
         val duration = p.duration
@@ -724,6 +771,22 @@ class Media3Engine(
         beforeSeek = frameSerial
         val target = positionMs.coerceIn(0, info.durationMs)
         if (archiveSpan != null) app.tiviate.data.EventLog.note("Player", "Archive seek ${info.positionMs / 1000}s → ${target / 1000}s of ${info.durationMs / 1000}s")
+        if (archiveSpan != null && !archiveSeekable()) {
+            // TV-05c: the stream can't seek: the programme is opened again from there, once the viewer stops moving.
+            val playing = archiveOffsetMs + player.contentPosition.coerceAtLeast(0)
+            if (kotlin.math.abs(target - playing) < 1_500) {
+                // Back where it already plays (a cancelled scrub): nothing to open.
+                pendingArchiveMs = null
+                main.removeCallbacks(archiveSeekRunnable)
+                return
+            }
+            pendingArchiveMs = target
+            main.removeCallbacks(archiveSeekRunnable)
+            if (!scrubbingOn) main.postDelayed(archiveSeekRunnable, ARCHIVE_SEEK_SETTLE_MS)
+            return
+        }
+        // Within an archive link that starts further in: the player's own position counts from that start.
+        if (archiveSpan != null && archiveOffsetMs > 0) { player.seekTo((target - archiveOffsetMs).coerceAtLeast(0)); return }
         // Forward into the live end of a rewind window: back to the live edge (going back always goes back, even in a short window).
         if (info.live && target >= info.durationMs - LIVE_EDGE_MS && target > info.positionMs) player.seekToDefaultPosition() else player.seekTo(target)
     }
@@ -733,6 +796,9 @@ class Media3Engine(
     }
 
     override fun setScrubbing(on: Boolean) {
+        val was = scrubbingOn
+        scrubbingOn = on
+        if (was && !on && pendingArchiveMs != null) { main.removeCallbacks(archiveSeekRunnable); main.post(archiveSeekRunnable) }
         runCatching { if (player.isScrubbingModeEnabled != on) player.setScrubbingModeEnabled(on) }
     }
 
@@ -880,6 +946,8 @@ class Media3Engine(
         /** Live channels get a seek bar only when the provider keeps at least this much to rewind. */
         private const val MIN_REWIND_MS = 2 * 60_000L
         private const val LIVE_EDGE_MS = 10_000L
+        /** TV-05c: an archive that can't seek is opened again this long after the last skip key. */
+        private const val ARCHIVE_SEEK_SETTLE_MS = 800L
         private const val BUSY_NOTICE = "Your account is busy on another device — waiting for it to free up…"
 
         private val EXTRACTORS = DefaultExtractorsFactory()

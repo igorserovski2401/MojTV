@@ -1,4 +1,13 @@
 {
+"Rewinding is off (Settings › Playback).": "Zurückspulen ist aus (Einstellungen › Wiedergabe).",
+"This channel is protected (DRM): it can't be rewound.": "Dieser Sender ist geschützt (DRM) und lässt sich nicht zurückspulen.",
+"This channel is a DASH stream: it can't be rewound.": "Dieser Sender ist ein DASH-Stream und lässt sich nicht zurückspulen.",
+"This kind of stream can't be rewound.": "Diese Art von Stream lässt sich nicht zurückspulen.",
+"Not enough free storage for rewinding (300 MB needed). Free up space on this device.": "Zu wenig freier Speicher zum Zurückspulen (300 MB nötig). Bitte auf dem Gerät Platz schaffen.",
+"This channel's stream can't be recorded for rewinding (encrypted or with separate sound).": "Der Stream dieses Senders lässt sich nicht zum Zurückspulen aufnehmen (verschlüsselt oder mit getrenntem Ton).",
+"The channel's stream didn't start in time for rewinding. Switch the channel again to retry.": "Der Stream ist für das Zurückspulen nicht rechtzeitig angelaufen. Sender erneut wählen, um es noch einmal zu versuchen.",
+"Rewinding is getting ready: try again in a few seconds.": "Zurückspulen wird vorbereitet: in ein paar Sekunden erneut versuchen.",
+"Too little recorded yet: try again in a few seconds.": "Noch zu wenig aufgezeichnet: in ein paar Sekunden erneut versuchen.",
 "Up and Down: change channel · Long OK: menu": "Hoch/Runter: Sender wechseln · OK halten: Menü",
 "Back: previous channel (Home leaves the app)": "Zurück: letzter Sender (Home verlässt die App)",
 "More settings": "Weitere Einstellungen",

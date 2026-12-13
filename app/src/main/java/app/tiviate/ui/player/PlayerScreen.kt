@@ -170,6 +170,13 @@ fun PlayerScreen() {
     }
     var lastInputAt by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
     val audioOnly by engine.audioOnly.collectAsStateWithLifecycle()
+    // TV-05c: ◀ ▶ change the station only on a real radio station (as the Radio group finds them), never on a TV
+    // channel whose picture simply isn't there yet.
+    val radioStation = audioOnly && current?.let { c ->
+        c.radio || c.groupName.orEmpty().contains("radio", ignoreCase = true) || c.groupName.orEmpty().contains("радио", ignoreCase = true) ||
+            c.name.startsWith("radio ", ignoreCase = true) || c.name.endsWith(" radio", ignoreCase = true) || c.name.endsWith(" FM") ||
+            c.name.startsWith("радио ", ignoreCase = true) || c.streamUrl.substringBefore('?').let { u -> u.endsWith(".mp3") || u.endsWith(".aac") || u.endsWith(".ogg") }
+    } == true
     // "Close the channel list and options after N s": an idle panel closes by itself.
     LaunchedEffect(overlay, settings.panelTimeoutSec, lastInputAt, playback.isPaused, audioOnly, category) {
         val seconds = if (audioOnly && category == Category.Radio && overlay is Overlay.Panel) 30 else settings.panelTimeoutSec
@@ -490,11 +497,16 @@ fun PlayerScreen() {
                 when {
                     settings.leftRightZap -> if (down && native.repeatCount % 3 == 0) vm.zap(forward = false)
                     // TV-05: on a radio station (no tracks to skip) Left/Right change the station.
-                    audioOnly && catchup == null -> if (down && native.repeatCount % 3 == 0) vm.zap(forward = false)
+                    radioStation && catchup == null -> if (down && native.repeatCount % 3 == 0) vm.zap(forward = false)
                     !down -> Unit
                     // In the archive Left/Right skip back and ahead (GitHub #53); the channel list and guide are in the options.
                     (catchup != null || (settings.liveSeekKeys && settings.liveRewind)) && engine.seekInfo() != null -> scrubKey(native, forward = false)
                     overlay == Overlay.Banner && vm.canPeek -> vm.peek(forward = false)
+                    // TV-05c: rewinding is on but this channel can't be rewound (yet): say why, rather than open the list.
+                    // A second ◀ within a few seconds opens the channel list as before.
+                    catchup == null && settings.liveSeekKeys && settings.liveRewind && !radioStation && engine.rewindBlocker() != null &&
+                        native.eventTime - RewindHint.shownAt > 4_000 ->
+                        if (native.repeatCount == 0) { RewindHint.shownAt = native.eventTime; vm.showToast(engine.rewindBlocker()!!) }
                     // The channel list first; Left again opens the categories.
                     else -> openPanel(categories = false)
                 }
@@ -506,7 +518,7 @@ fun PlayerScreen() {
                 val right = native.keyCode == AndroidKeyEvent.KEYCODE_DPAD_RIGHT
                 when {
                     right && settings.leftRightZap -> if (down && native.repeatCount % 3 == 0) vm.zap(forward = true)
-                    right && audioOnly && catchup == null -> if (down && native.repeatCount % 3 == 0) vm.zap(forward = true)
+                    right && radioStation && catchup == null -> if (down && native.repeatCount % 3 == 0) vm.zap(forward = true)
                     !down -> Unit
                     right && (catchup != null || (settings.liveSeekKeys && settings.liveRewind)) && engine.seekInfo() != null -> scrubKey(native, forward = true)
                     right && overlay == Overlay.Banner && vm.canPeek -> vm.peek(forward = true)
@@ -1244,3 +1256,6 @@ internal fun Modifier.sideSwipes(sides: Boolean, onLevel: (Pair<Int, Float>) -> 
 
 /** MojTv: the "Left rewinds" hint shows once per run of the app. */
 internal object ScrubHint { @Volatile var shown = false }
+
+/** TV-05c: when the reason a channel can't be rewound was last shown (a second ◀ then opens the list). */
+private object RewindHint { var shownAt = 0L }

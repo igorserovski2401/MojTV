@@ -143,7 +143,7 @@ class PlayerController(
         get() {
             engineOrNull?.let { return it }
             if (Looper.myLooper() == Looper.getMainLooper()) {
-                return Media3Engine(context, http, settings).also { engineOrNull = it; it.onEnded = ::archiveEnded; it.onGiveUp = ::failover; it.onArchiveIgnored = ::archiveIgnored }
+                return Media3Engine(context, http, settings).also { engineOrNull = it; it.onEnded = ::archiveEnded; it.onGiveUp = ::failover; it.onArchiveIgnored = ::archiveIgnored; it.onArchiveSeek = ::archiveSeek }
             }
             val created = java.util.concurrent.CompletableFuture<Media3Engine>()
             Handler(Looper.getMainLooper()).post { created.complete(engine) }
@@ -304,12 +304,31 @@ class PlayerController(
      * Plays a programme that already aired from the channel's archive. False when the channel has no
      * archive for it (the caller then plays the channel live).
      */
-    fun playCatchup(channel: ChannelEntity, playlist: PlaylistEntity?, title: String?, startMs: Long, stopMs: Long): Boolean {
+    fun playCatchup(channel: ChannelEntity, playlist: PlaylistEntity?, title: String?, startMs: Long, stopMs: Long): Boolean =
+        playCatchupFrom(channel, playlist, title, startMs, stopMs, 0L)
+
+    /** The archived programme the viewer is watching, kept so a seek can open it again further in (TV-05c). */
+    private var catchupArgs: CatchupArgs? = null
+    private data class CatchupArgs(val channel: ChannelEntity, val playlist: PlaylistEntity?, val title: String?, val startMs: Long, val stopMs: Long)
+
+    /**
+     * TV-05c: most archive links (Xtream timeshift, flussonic) are plain streams with no length, which the player
+     * can't seek in: ◀ ▶ did nothing. The engine asks for the programme again from [offsetMs] in instead.
+     */
+    private fun archiveSeek(offsetMs: Long) {
+        val a = catchupArgs ?: return
+        if (_catchup.value == null || _current.value?.stableKey != a.channel.stableKey) return
+        app.tiviate.data.EventLog.note("Archive", "${a.channel.name}: opened again ${offsetMs / 1000}s into the programme")
+        playCatchupFrom(a.channel, a.playlist, a.title, a.startMs, a.stopMs, offsetMs)
+    }
+
+    private fun playCatchupFrom(channel: ChannelEntity, playlist: PlaylistEntity?, title: String?, programmeStartMs: Long, stopMs: Long, offsetMs: Long): Boolean {
         if (!foreground) return false
         val now = System.currentTimeMillis()
+        val startMs = programmeStartMs + offsetMs.coerceIn(0L, (stopMs - programmeStartMs - 60_000L).coerceAtLeast(0L))
         val type = Catchup.effectiveType(channel.catchupType, channel.catchupSource, settings.catchupGuess)
         if (!Catchup.available(type, channel.catchupSource, channel.catchupDays, startMs, stopMs, now)) return false
-        if (needsPin(channel) { playCatchup(channel, playlist, title, startMs, stopMs) }) return true
+        if (needsPin(channel) { playCatchupFrom(channel, playlist, title, programmeStartMs, stopMs, offsetMs) }) return true
         // java.util time zones: Android 7 boxes have no java.time (GitHub #55: archive playback closed Tiviate there).
         val serverZone = Catchup.zone(playlist?.serverTimezone)
         val urls = Catchup.urls(type, channel.catchupSource, channel.streamUrl, startMs, stopMs, now, serverZone ?: Catchup.UTC, local = serverZone ?: java.util.TimeZone.getDefault())
@@ -320,15 +339,17 @@ class PlayerController(
         )
         _current.value?.takeIf { it.stableKey != channel.stableKey }?.let { _previous.value = it }
         _current.value = channel
-        _catchup.value = CatchupPlay(title, startMs, stopMs)
+        _catchup.value = CatchupPlay(title, programmeStartMs, stopMs)
+        catchupArgs = CatchupArgs(channel, playlist, title, programmeStartMs, stopMs)
         // The bar measures the programme the guide announced, not the window the provider served.
-        engine.archiveSpan = startMs to stopMs
+        engine.archiveSpan = programmeStartMs to stopMs
+        engine.archiveOffsetMs = startMs - programmeStartMs
         engine.archiveLive = channel.streamUrl
         _playingFrom.value = null
         vodActive = false
         catchupUserAgent = playlist?.userAgent
         engine.play(
-            urls.first(), headers(channel), userAgent(channel, playlist?.userAgent), "${channel.stableKey}@$startMs",
+            urls.first(), headers(channel), userAgent(channel, playlist?.userAgent), "${channel.stableKey}@$programmeStartMs",
             drm = DrmSupport.of(channel), alternatives = urls.drop(1),
         )
         followRow(channel)

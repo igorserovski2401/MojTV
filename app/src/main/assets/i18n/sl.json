@@ -1,4 +1,13 @@
 {
+"Rewinding is off (Settings › Playback).": "Previjanje je izklopljeno (Nastavitve › Predvajanje).",
+"This channel is protected (DRM): it can't be rewound.": "Ta program je zaščiten (DRM) in ga ni mogoče previti.",
+"This channel is a DASH stream: it can't be rewound.": "Ta program je tok DASH in ga ni mogoče previti.",
+"This kind of stream can't be rewound.": "Te vrste toka ni mogoče previti.",
+"Not enough free storage for rewinding (300 MB needed). Free up space on this device.": "Premalo prostega prostora za previjanje (potrebnih 300 MB). Sprostite prostor na napravi.",
+"This channel's stream can't be recorded for rewinding (encrypted or with separate sound).": "Toka tega programa ni mogoče snemati za previjanje (šifriran ali z ločenim zvokom).",
+"The channel's stream didn't start in time for rewinding. Switch the channel again to retry.": "Tok se ni pravočasno zagnal za previjanje. Ponovno izberite program za nov poskus.",
+"Rewinding is getting ready: try again in a few seconds.": "Previjanje se pripravlja: poskusite znova čez nekaj sekund.",
+"Too little recorded yet: try again in a few seconds.": "Posnetega je še premalo: poskusite znova čez nekaj sekund.",
 "Up and Down: change channel · Long OK: menu": "Gor/Dol: menjava programa · Držite OK: meni",
 "Back: previous channel (Home leaves the app)": "Nazaj: prejšnji program (Domov zapusti aplikacijo)",
 "More settings": "Več nastavitev",
