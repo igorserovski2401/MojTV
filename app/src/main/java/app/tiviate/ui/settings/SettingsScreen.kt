@@ -1856,3 +1856,8 @@ private fun BackupRows() {
         }
     }
 }
+
+internal fun settingsOnProfiles() {
+    SettingsMemory.section = Section.PROFILES
+    SettingsMemory.jump = true
+}

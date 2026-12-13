@@ -1,4 +1,4 @@
-name: MojTV Radio Test
+name: MojTV Glass Test
 on:
   workflow_dispatch:
   push:
@@ -25,22 +25,37 @@ jobs:
       - run: chmod +x gradlew && ./gradlew --no-daemon -PtvTest :core:test :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: MojTV-Radio-Test
+          name: MojTV-Glass-Test
           path: |
             app/build/outputs/apk/debug/*.apk
             app/schemas/*/10.json
           if-no-files-found: error
       - run: ./gradlew --no-daemon -PtvTest :app:testDebugUnitTest --tests 'app.tiviate.ui.UiLogicTest' --tests 'app.tiviate.ui.CountryLabelsTest' :app:assembleDebugAndroidTest
-      - name: Lint (release configuration)
-        if: always()
+      - name: Enable KVM
         run: |
-          ./gradlew --no-daemon -PtvTest :app:lintRelease --continue > lint.log 2>&1 || echo "LINT FAILED"
-          tail -40 lint.log
-          for f in app/build/reports/lint-results-release.txt app/build/intermediates/lint_intermediate_text_report/release/*/lint-results-release.txt; do [ -f "$f" ] && { echo "== $f"; grep -E "Error|error:|Errors|errors," "$f" | head -60; tail -3 "$f"; }; done || true
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test Compose TV screens
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -skin 1080x1920
+          script: bash tools/glass-check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Glass-screens
+          path: shots/
+      - name: Android lint report
+        if: always()
+        run: ./gradlew --no-daemon -PtvTest :app:lintRelease --continue > lint.log 2>&1 || tail -40 lint.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: reports
           path: |
-            app/build/reports/tests/
+            app/build/reports/
             core/build/reports/tests/

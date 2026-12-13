@@ -179,7 +179,7 @@ fun PlayerScreen() {
     } == true
     // "Close the channel list and options after N s": an idle panel closes by itself.
     LaunchedEffect(overlay, settings.panelTimeoutSec, lastInputAt, playback.isPaused, audioOnly, category) {
-        val seconds = if (category == Category.Radio && overlay is Overlay.Panel) 0 else settings.panelTimeoutSec
+        val seconds = if (overlay == Overlay.Dock || (category == Category.Radio && overlay is Overlay.Panel)) 0 else settings.panelTimeoutSec
         if (seconds > 0 && (overlay is Overlay.Panel || overlay == Overlay.Options || overlay == Overlay.Dock || overlay == Overlay.Recent)) {
             delay(seconds * 1_000L)
             vm.close()
@@ -322,9 +322,12 @@ fun PlayerScreen() {
     val tvProfile = (settings.upDownMode == UpDownMode.UP_RECENT_DOWN_MENU || settings.upDownMode == UpDownMode.TV_ZAP) && !phoneFullscreen
     var optionsFromDock by remember { mutableStateOf(false) }
     fun dockItems(): List<DockItem> = listOfNotNull(
-        DockItem(DockTags.LIVE, t("Live TV"), DockTags.icon(DockTags.LIVE)) { vm.lastDockTag = DockTags.LIVE; openPanel(categories = false) },
-        if (settings.guideScreen || hasGuide) DockItem(DockTags.GUIDE, t("TV Guide"), DockTags.icon(DockTags.GUIDE)) { vm.lastDockTag = DockTags.GUIDE; vm.close(); showGuide() } else null,
-        if (!kidsProfile) DockItem(DockTags.DISCOVER, t("Discover"), DockTags.icon(DockTags.DISCOVER)) { vm.lastDockTag = DockTags.DISCOVER; vm.close(); nav.push(Screen.Library) } else null,
+        DockItem(DockTags.LIVE, t("Live TV"), DockTags.icon(DockTags.LIVE)) { vm.lastDockTag = DockTags.LIVE; if (category == Category.Radio) { vm.selectCategory(Category.All); panelIndex = 0; vm.open(Overlay.Panel(false)) } else openPanel(categories = false) },
+        if (!kidsProfile) DockItem(DockTags.DISCOVER, t("Movies"), DockTags.icon(DockTags.DISCOVER)) { vm.close(); nav.push(Screen.LibraryAll(false, null, true)) } else null,
+        if (!kidsProfile) DockItem("series", t("Series"), DockTags.icon(DockTags.DISCOVER)) { vm.close(); nav.push(Screen.LibraryAll(true, null, true)) } else null,
+        if (settings.guideScreen || hasGuide) DockItem(DockTags.GUIDE, t("TV Guide"), DockTags.icon(DockTags.GUIDE)) { vm.close(); showGuide() } else null,
+        DockItem("favorites", t("Favorites"), DockTags.icon(DockTags.LIVE)) { browsing = null; panelIndex = 0; vm.selectCategory(Category.Favorites); vm.open(Overlay.Panel(false)) },
+        DockItem("search", t("Search"), DockTags.icon(DockTags.LIVE)) { vm.close(); nav.push(Screen.Search) },
         if (!settings.favoritesOnly) DockItem(DockTags.RADIO, t("Radio"), DockTags.icon(DockTags.RADIO)) {
             vm.lastDockTag = DockTags.RADIO
             browsing = null
@@ -332,7 +335,11 @@ fun PlayerScreen() {
             vm.selectCategory(Category.Radio)
             vm.open(Overlay.Panel(false))
         } else null,
-        if (!kidsProfile) DockItem(DockTags.LIBRARY, t("Media library"), DockTags.icon(DockTags.LIBRARY)) { vm.lastDockTag = DockTags.LIBRARY; vm.close(); nav.push(Screen.Recordings) } else null,
+        if (settings.showSports) DockItem("sports", t("Sports"), DockTags.icon(DockTags.LIVE)) { vm.close(); nav.push(Screen.Sports) } else null,
+        DockItem("groups", t("Groups"), DockTags.icon(DockTags.LIVE)) { openPanel(categories = true) },
+        if (!settings.favoritesOnly) DockItem("recent", t("Recent"), DockTags.icon(DockTags.LIVE)) { browsing = null; panelIndex = 0; vm.selectCategory(Category.Recent); vm.open(Overlay.Panel(false)) } else null,
+        if (!kidsProfile) DockItem("profiles", t("Profiles"), DockTags.icon(DockTags.SETTINGS)) { vm.close(); app.tiviate.ui.settings.settingsOnProfiles(); nav.push(Screen.Settings) } else null,
+        if (!kidsProfile) DockItem(DockTags.LIBRARY, t("Recordings"), DockTags.icon(DockTags.LIBRARY)) { vm.lastDockTag = DockTags.LIBRARY; vm.close(); nav.push(Screen.Recordings) } else null,
         DockItem(DockTags.SETTINGS, t("Settings"), DockTags.icon(DockTags.SETTINGS)) { vm.lastDockTag = DockTags.SETTINGS; vm.close(); nav.push(Screen.Settings) },
     )
     var coachShown by remember { mutableStateOf(false) }
@@ -812,7 +819,7 @@ fun PlayerScreen() {
                             }
                         },
                         favorite = vm::toggleFavorite,
-                        menu = { vm.open(Overlay.Panel(categoriesFocused = true)) }
+                        menu = { vm.open(Overlay.Dock) }
                     )
                 } else {
                 val items = vm.channels.collectAsLazyPagingItems()

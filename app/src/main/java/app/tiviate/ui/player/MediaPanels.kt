@@ -102,6 +102,7 @@ internal fun RadioNowPlaying(engine: Media3Engine, station: ChannelEntity, input
         }.testTag("radio_now_playing"),
         contentAlignment = Alignment.Center,
     ) {
+        app.tiviate.ui.components.Wave(true)
         Row(Modifier.fillMaxWidth(0.84f), horizontalArrangement = Arrangement.spacedBy(48.dp), verticalAlignment = Alignment.CenterVertically) {
             val picture = cover
             val frame = RoundedCornerShape(28.dp)

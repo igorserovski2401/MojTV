@@ -74,6 +74,7 @@ fun SyncingScreen(playlistId: Long, isEdit: Boolean = false) {
         }
     }
 
+    app.tiviate.ui.components.Wave()
     Column(
         Modifier.fillMaxSize().padding(Tokens.SafeMargin).testTag("syncing_screen"),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -81,6 +82,7 @@ fun SyncingScreen(playlistId: Long, isEdit: Boolean = false) {
     ) {
         val f = failure
         if (f == null) {
+            app.tiviate.ui.components.Brand(260)
             Text(t("Loading your channels…"), style = TextStyle(color = Tokens.Text, fontSize = Tokens.TitleSize, fontWeight = FontWeight.SemiBold))
             Text(if (channels > 0) tf("%d channels so far", channels) else t("Connecting to your provider"), style = TextStyle(color = Tokens.TextSecondary, fontSize = Tokens.BodySize), modifier = Modifier.padding(top = 10.dp))
         } else {

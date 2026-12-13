@@ -79,18 +79,13 @@ fun WelcomeScreen() {
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     Column(
         Modifier.fillMaxSize()
-            .background(androidx.compose.ui.graphics.Brush.radialGradient(
-                listOf(androidx.compose.ui.graphics.Color(0xFF1B2233), Tokens.Background),
-                center = androidx.compose.ui.geometry.Offset(1400f, 200f), radius = 1600f,
-            ))
             .padding(horizontal = if (narrow) 16.dp else Tokens.SafeMargin + 16.dp, vertical = 24.dp)
             .testTag("welcome_screen"),
         horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.Top,
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = null, modifier = Modifier.size(36.dp)) // the logo layer of the adaptive icon (the icon itself is XML)
-            Text(app.tiviate.ui.t("MojTv"), style = TextStyle(color = Tokens.Text, fontSize = 22.sp, fontWeight = FontWeight.Medium))
+            app.tiviate.ui.components.Brand(if (narrow) 135 else 166)
             // Language and restoring a backup: small, top right (out of the way of the first choice).
             if (!narrow) { Spacer(Modifier.weight(1f)); extras() }
         }

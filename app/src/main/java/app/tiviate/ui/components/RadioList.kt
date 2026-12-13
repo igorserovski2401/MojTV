@@ -40,19 +40,25 @@ internal fun RadioList(
     tune: (ChannelEntity) -> Unit, favorite: (ChannelEntity) -> Unit, menu: () -> Unit
 ) {
     var rows by remember(pid) { mutableStateOf<List<ChannelEntity>?>(null) }
-    var query by remember(pid) { mutableStateOf("") }
-    var group by remember(pid) { mutableStateOf<String?>(null) }
-    var stars by remember(pid) { mutableStateOf(false) }
-    var az by remember(pid) { mutableStateOf(false) }
-    val start = remember(pid) { FocusRequester() }
     LaunchedEffect(pid) {
-        start.requestFocus()
         graph.db.invalidationTracker.createFlow("channel", "kids_group", "group_pref").collectLatest {
             val at = android.os.SystemClock.elapsedRealtime()
             rows = withContext(Dispatchers.IO) { graph.channels.list(pid, Category.Radio) }
             android.util.Log.i("MojRadio", "list_query_ms=" + (android.os.SystemClock.elapsedRealtime() - at))
         }
     }
+    RadioBody(rows, pid, favorites, current, tune, favorite, menu)
+}
+
+@Composable
+internal fun RadioBody(rows: List<ChannelEntity>?, pid: Long, favorites: Set<String>, current: ChannelEntity?,
+    tune: (ChannelEntity) -> Unit, favorite: (ChannelEntity) -> Unit, menu: () -> Unit) {
+    var query by remember(pid) { mutableStateOf("") }
+    var group by remember(pid) { mutableStateOf<String?>(null) }
+    var stars by remember(pid) { mutableStateOf(false) }
+    var az by remember(pid) { mutableStateOf(false) }
+    val start = remember(pid) { FocusRequester() }
+    LaunchedEffect(pid) { app.tiviate.ui.player.focusSoon(start) }
     val groups = remember(rows) { rows.orEmpty().mapNotNull { it.groupName?.takeIf(String::isNotBlank) }.distinct().sorted() }
     val visible = remember(rows, query, group, stars, favorites, az) {
         val input = query.trim()
@@ -62,10 +68,13 @@ internal fun RadioList(
         }
         if (az) filtered.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }) else filtered
     }
-    Column(Modifier.fillMaxSize().background(Color(0xFF0A0E17)).testTag("radio_screen").padding(26.dp,18.dp),
+    Box(Modifier.fillMaxSize()) {
+    Wave(true)
+    Column(Modifier.fillMaxSize().testTag("radio_screen").padding(40.dp,22.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FocusSurface(onClick = menu, modifier = Modifier.width(105.dp).height(42.dp)) {
+            Brand(150)
+            LiquidButton(tile = true, onClick = menu, modifier = Modifier.width(105.dp).height(42.dp)) {
                 Label("‹  " + t("Menu"), modifier = Modifier.align(Alignment.Center))
             }
             Label(t("Radio"), 24)
@@ -73,33 +82,33 @@ internal fun RadioList(
             Spacer(Modifier.weight(1f))
             BasicTextField(value = query, onValueChange = { query = it.take(80) }, singleLine = true,
                 textStyle = TextStyle(color = Color.White, fontSize = 16.sp), cursorBrush = SolidColor(blue),
-                modifier = Modifier.width(240.dp).background(Color(0xFF1F2B40)).padding(12.dp),
+                modifier = Modifier.width(240.dp).crystal(radius = 22).padding(12.dp),
                 decorationBox = { inner -> Box { if (query.isEmpty()) Label(t("Search"), 16, secondary); inner() } })
-            FocusSurface(onClick = { az = !az }, modifier = Modifier.size(82.dp,42.dp)) {
+            LiquidButton(tile = true, onClick = { az = !az }, modifier = Modifier.size(82.dp,42.dp)) {
                 Label(if (az) "✓ A–Z" else "A–Z", modifier = Modifier.align(Alignment.Center))
             }
         }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            LazyColumn(Modifier.width(210.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyColumn(Modifier.width(230.dp).fillMaxHeight().crystal().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 item {
-                    FocusSurface(onClick = { group = null; stars = false; query = "" },
+                    LiquidButton(onClick = { group = null; stars = false; query = "" },
                         modifier = Modifier.fillMaxWidth().height(46.dp).focusRequester(start).testTag("radio_all")) {
                         Label(t("All stations"),16,if (!stars && group == null) blue else Color.White,Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
                     }
                 }
                 item {
-                    FocusSurface(onClick = { group = null; stars = true }, modifier = Modifier.fillMaxWidth().height(46.dp)) {
+                    LiquidButton(onClick = { group = null; stars = true }, modifier = Modifier.fillMaxWidth().height(46.dp)) {
                         Label("★  "+t("Favorites"),16,if (stars) blue else Color.White,Modifier.align(Alignment.CenterStart).padding(start = 12.dp))
                     }
                 }
                 items(groups) { g ->
-                    FocusSurface(onClick = { group = g; stars = false },modifier = Modifier.fillMaxWidth().height(43.dp)) {
+                    LiquidButton(onClick = { group = g; stars = false },modifier = Modifier.fillMaxWidth().height(43.dp)) {
                         Label(g,14,if (group == g) blue else secondary,Modifier.align(Alignment.CenterStart).padding(horizontal = 12.dp))
                     }
                 }
             }
             key(pid,group,stars,az,query) {
-                LazyColumn(Modifier.weight(1f).testTag("radio_stations"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LazyColumn(Modifier.weight(1f).fillMaxHeight().crystal().padding(12.dp).testTag("radio_stations"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (visible.isEmpty()) item {
                         Label(when {
                             rows == null -> t("Loading channels…")
@@ -110,8 +119,8 @@ internal fun RadioList(
                     }
                     items(visible,key = { it.id }) { c ->
                         val active = current?.id == c.id
-                        FocusSurface(onClick = { tune(c) },onLongClick = { favorite(c) },
-                            modifier = Modifier.fillMaxWidth().height(56.dp), scale = 1.01f) {
+                        LiquidButton(onClick = { tune(c) },onLongClick = { favorite(c) },
+                            modifier = Modifier.fillMaxWidth().height(56.dp).then(if (active) Modifier.crystal(radius = 17) else Modifier), scale = 1.01f) {
                             Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                 ChannelLogo(c,36.dp)
@@ -127,6 +136,11 @@ internal fun RadioList(
                 }
             }
         }
-        Label("OK  ·  "+t("Play")+"       OK …  ·  ★ "+t("Favorites"),13,secondary)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Label("OK  ·  "+t("Play")+"       OK …  ·  ★ "+t("Favorites"),13,secondary)
+            Spacer(Modifier.weight(1f))
+            current?.takeIf { c -> rows?.any { it.id == c.id } == true }?.let { Label("♫   "+it.name,15,blue,Modifier.widthIn(max = 350.dp)) }
+        }
     }
+}
 }

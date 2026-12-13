@@ -239,8 +239,8 @@ fun AppRoot() {
             // The restore question takes Back over the screens behind it (GitHub #45): theirs give way while it is up.
             androidx.compose.runtime.CompositionLocalProvider(LocalScreenActive provides (restoreUri == null)) {
             when (val screen = nav.current) {
-                Screen.Loading -> Unit
-                Screen.Welcome -> WelcomeScreen()
+                Screen.Loading -> androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(app.tiviate.R.drawable.moj_intro), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                Screen.Welcome -> { app.tiviate.ui.components.Wave(); WelcomeScreen() }
                 is Screen.AddPlaylist -> AddPlaylistScreen(screen.type, screen.editId)
                 is Screen.Syncing -> SyncingScreen(screen.playlistId, screen.isEdit)
                 Screen.Player -> if (phoneLayout && portrait) app.tiviate.ui.phone.PhoneHome() else PlayerScreen()
