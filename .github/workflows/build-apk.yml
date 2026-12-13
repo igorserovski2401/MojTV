@@ -37,15 +37,26 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Test Compose TV screens
+        timeout-minutes: 7
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: 30
           arch: x86_64
-          target: google_apis
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -skin 1080x1920 -memory 3072
+          target: default
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -skin 720x1280 -memory 2048 -feature -Vulkan
           script: bash tools/glass-check.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Glass-screens
           path: shots/
+      - name: Save full Android lint findings
+        if: always()
+        run: ./gradlew --no-daemon -PtvTest :app:lintRelease --continue > lint.log 2>&1 || tail -40 lint.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reports
+          path: |
+            app/build/reports/
+            core/build/reports/tests/
