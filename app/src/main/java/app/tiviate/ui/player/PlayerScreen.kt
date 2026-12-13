@@ -329,8 +329,9 @@ fun PlayerScreen() {
         DockItem(DockTags.SETTINGS, t("Settings"), DockTags.icon(DockTags.SETTINGS)) { vm.lastDockTag = DockTags.SETTINGS; vm.close(); nav.push(Screen.Settings) },
     )
     var coachShown by remember { mutableStateOf(false) }
-    LaunchedEffect(settings.coachSeen, tvProfile, current?.id) {
-        if (!settings.coachSeen && tvProfile && current != null) {
+    // Keyed on the picture being there, not on coachSeen: saving "seen" must not restart (and so cancel) the timer.
+    LaunchedEffect(tvProfile, current != null) {
+        if (!graph.settings.latest.coachSeen && tvProfile && current != null) {
             kotlinx.coroutines.delay(1_500)
             coachShown = true
             graph.settings.update { it.copy(coachSeen = true) }
