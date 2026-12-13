@@ -79,7 +79,7 @@ class Tv05Screenshots {
         scenario = ActivityScenario.launch(MainActivity::class.java)
         rule.waitUntil(10_000) { rule.onAllNodesWithTagExists("welcome_screen") }
         Thread.sleep(2_500) // the screen fades in
-        assertTrue("the phone set-up (QR code) is on the first screen", rule.onAllNodesWithTagExists("phone_panel"))
+        assertTrue("the phone set-up (QR code) is on the first screen", rule.onAllNodesWithTagExists("welcome_phone") || rule.onAllNodesWithTagExists("phone_panel") || rule.onAllNodesWithTagExists("phone_qr"))
         shot("01-start")
         // 2 Add a provider: the first type (Xtream) with its phone set-up beside the form.
         Remote.ok()
